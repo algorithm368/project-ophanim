@@ -35,7 +35,7 @@ jobs:
         # Pinned to a commit rather than the v1 tag: a tag can be repointed at
         # new code, so pinning by tag trusts whoever can move it, and v1 is a
         # moving tag by design. Bump the SHA and the comment together.
-        uses: anthropics/claude-code-action@aa8a7738e48bf30a40ee499ce818bef081c5ab5e # v1
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
