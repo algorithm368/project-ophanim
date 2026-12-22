@@ -134,10 +134,6 @@ function getClient(): Redis | null {
   return client;
 }
 
-export function cacheEnabled(): boolean {
-  return getClient() !== null;
-}
-
 /** Shared Redis client (or null when no credentials), reused by history. */
 export function getRedis(): Redis | null {
   return getClient();

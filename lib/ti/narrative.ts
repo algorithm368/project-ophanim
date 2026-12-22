@@ -906,8 +906,8 @@ function scanCapability(merged: MergedScan): string[] {
   const offSite = (withPassword: boolean) => [
     ...new Set(
       cap.forms
-        .filter((f) => f.crossDomain && f.password === withPassword)
-        .flatMap((f) => f.host ?? []),
+        .filter((f) => f.crossDomain && f.host && f.password === withPassword)
+        .map((f) => f.host as string),
     ),
   ];
   const credentials = offSite(true);

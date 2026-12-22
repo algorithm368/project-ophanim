@@ -53,8 +53,8 @@ export function detectorKind(s: SourceResult): DetectorKind {
   if (s.status === "skipped") return "n/a";
   if (s.status !== "ok") return "failed";
   // The same test the stats' flagged count uses, so the two never disagree.
-  if (isNoRecord(s)) return "no verdict";
-  return s.malicious === true || (s.score ?? 0) >= FLAG_THRESHOLD ? "flagged" : "clean";
+  if (s.malicious === true || (s.score ?? 0) >= FLAG_THRESHOLD) return "flagged";
+  return isNoRecord(s) ? "no verdict" : "clean";
 }
 
 function rank(b: DetectorBar): number {

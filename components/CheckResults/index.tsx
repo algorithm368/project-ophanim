@@ -24,7 +24,7 @@ import { SourceBreakdown } from "./sources";
 import { SourceHealthNotice } from "./activity";
 import { DistributionUrlsCard } from "./connections";
 import { HashProfileCard } from "./profile";
-import { LinksTile, LiveIntelTile, hasLiveIntel, researchTarget } from "./research";
+import { LinksTile, LiveIntelTile, hasLiveIntel } from "./research";
 import type { ResearchStreamState } from "./use-research";
 
 /** Anchor wrapper: gives a card an id to link to. */
@@ -78,7 +78,7 @@ function Results({ result, pending, indicator, onRefresh, research }: ViewProps<
                 <RecordTile result={result} omitDates />
                 <LiveIntelTile research={research} kind="ip" />
                 <LinksTile
-                    indicator={researchTarget(result).indicator}
+                    indicator={result.ip}
                     kind="ip"
                     span={hasLiveIntel(research, "ip") ? 7 : 12}
                 />
@@ -105,7 +105,7 @@ function DomainResults({ result, pending, indicator, onRefresh, research }: View
                 <SubdomainsTile result={result} />
                 <LiveIntelTile research={research} kind="domain" />
                 <LinksTile
-                    indicator={researchTarget(result).indicator}
+                    indicator={result.domain}
                     kind="domain"
                     span={hasLiveIntel(research, "domain") ? 7 : 12}
                 />
@@ -131,7 +131,7 @@ function HashResults({ result, pending, indicator, onRefresh, research }: ViewPr
                 <RecordTile result={result} omitDates />
                 <LiveIntelTile research={research} kind="hash" />
                 <LinksTile
-                    indicator={researchTarget(result).indicator}
+                    indicator={result.hash}
                     kind="hash"
                     span={hasLiveIntel(research, "hash") ? 7 : 12}
                 />

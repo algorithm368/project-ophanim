@@ -165,7 +165,7 @@ export function prepareCheck(value: string): Prepared {
     kind: "lookup",
     detected,
     canonical: canonicalFor(value, detected),
-    endpoint: ENDPOINTS[detected].path,
+    endpoint: ENDPOINTS[detected],
   };
 }
 

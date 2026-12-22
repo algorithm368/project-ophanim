@@ -17,8 +17,8 @@ import { voteMarkOf, voteMarksUsed } from "@/lib/ti/geo/votes";
 import { cn } from "@/lib/utils";
 import { Tile } from "@/components/CheckResults/frame";
 import { Vitals } from "@/components/CheckResults/identity";
-import { markFace } from "@/components/CheckResults/mark-face";
-import { CopyBox, markSize } from "@/components/CheckResults/panel";
+import { markFace, markSize } from "@/components/CheckResults/mark-face";
+import { CopyBox } from "@/components/CheckResults/panel";
 import { LABEL, Section, stamp } from "@/components/CheckResults/readout";
 import { VoteMark } from "@/components/CheckResults/voting";
 import { BleedCapture, RailCapture, railShots } from "./capture";
@@ -159,7 +159,7 @@ export function ScanHeroTile({
         </p>
         <p
           className={cn(markFace.className, "mt-2 leading-[0.82] tracking-[0.005em] uppercase")}
-          style={{ fontSize: markSize(label) }}
+          style={{ fontSize: markSize([{ value: label }]) }}
         >
           {label}
         </p>

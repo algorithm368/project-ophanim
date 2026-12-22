@@ -5,11 +5,6 @@ import { preconnect } from "react-dom";
 import { ExternalLink, ImageOff, Loader2, Maximize2 } from "lucide-react";
 import { ArchivePreview } from "@/components/ArchivePreview";
 import { ImageInspector } from "@/components/ImageInspector";
-import {
-    type AnyCheckResult,
-    isDomainResult,
-    isHashResult,
-} from "@/lib/ti/types";
 import type { IOCType } from "@/lib/ioc";
 import {
     archiveFrameUrl,
@@ -691,18 +686,4 @@ export function LinksTile({
             </div>
         </Tile>
     );
-}
-
-/**
- * What this result researches, and as what kind.
- */
-export function researchTarget(result: AnyCheckResult): {
-    indicator: string;
-    kind: IOCType;
-} {
-    if (isHashResult(result)) return { indicator: result.hash, kind: "hash" };
-    if (isDomainResult(result)) {
-        return { indicator: result.domain, kind: "domain" };
-    }
-    return { indicator: result.ip, kind: "ip" };
 }
