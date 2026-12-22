@@ -1,3 +1,4 @@
+import { ipv4Range, ipv4ToLong } from "./cidr";
 import { getJson, getText } from "./http";
 import { sharedLoader } from "./shared-feed";
 
@@ -7,13 +8,6 @@ export interface CloudPrefix {
   provider: string;
   region?: string;
   service?: string;
-}
-
-export interface CloudMatch {
-  provider: string;
-  region?: string;
-  service?: string;
-  cidr: string;
 }
 
 interface AwsRanges {
@@ -42,51 +36,34 @@ const AZURE_INDEX_URL =
 // Providers publish these on a schedule measured in hours, and the cost of a
 // stale entry is a slightly wrong label, so the refresh is lazy and generous.
 const TTL_MS = 12 * 60 * 60 * 1000;
+/** A list with a provider missing is kept only this long, so one failed download
+ *  does not hide that provider for half a day. */
+const PARTIAL_TTL_MS = 5 * 60 * 1000;
 
-/** IPv4 dotted-quad to a 32-bit unsigned integer, or null when it will not parse. */
-export function ipv4ToInt(ip: string): number | null {
-  const parts = ip.trim().split(".");
-  if (parts.length !== 4) return null;
-  let value = 0;
-  for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part)) return null;
-    const octet = Number(part);
-    if (octet > 255) return null;
-    value = value * 256 + octet;
-  }
-  return value;
+/** A published block with its bounds already worked out. */
+export type CloudRange = CloudPrefix & { start: number; size: number };
+
+/** Parse each block once. The lists hold about 85,000 blocks, and reading them
+ *  as text again for every address blocked the server for some 90 ms a time. */
+export function indexPrefixes(prefixes: CloudPrefix[]): CloudRange[] {
+  return prefixes.flatMap((prefix) => {
+    const range = ipv4Range(prefix.cidr);
+    return range ? [{ ...prefix, ...range }] : [];
+  });
 }
 
-/** Whether an IPv4 address falls inside a CIDR block. */
-export function inCidr(ip: string, cidr: string): boolean {
-  const [network, bitsRaw] = cidr.split("/");
-  const bits = Number(bitsRaw);
-  if (!Number.isInteger(bits) || bits < 0 || bits > 32) return false;
-  const target = ipv4ToInt(ip);
-  const base = ipv4ToInt(network);
-  if (target === null || base === null) return false;
-  if (bits === 0) return true;
-  // Shifting by 32 is a no-op in JS, hence the guard above.
-  const mask = (0xffffffff << (32 - bits)) >>> 0;
-  return (target & mask) >>> 0 === (base & mask) >>> 0;
-}
-
-/** First prefix containing the address. Linear, which is fine at ~10k entries. */
-export function matchPrefix(ip: string, prefixes: CloudPrefix[]): CloudMatch | undefined {
-  let best: CloudPrefix | undefined;
-  let bestBits = -1;
-  for (const prefix of prefixes) {
-    if (!inCidr(ip, prefix.cidr)) continue;
-    // Prefer the most specific match: AWS publishes a broad AMAZON prefix and
-    // narrower per-service ones covering the same space, and the narrow one is
-    // the informative answer.
-    const bits = Number(prefix.cidr.split("/")[1]);
-    if (bits > bestBits) {
-      bestBits = bits;
-      best = prefix;
-    }
+/** The narrowest block containing the address. AWS publishes a broad AMAZON
+ *  prefix and per-service ones over the same space, and the narrow one is the
+ *  informative answer. */
+export function matchPrefix(ip: string, ranges: CloudRange[]): CloudPrefix | undefined {
+  const long = ipv4ToLong(ip);
+  if (long === null) return undefined;
+  let best: CloudRange | undefined;
+  for (const range of ranges) {
+    if (long < range.start || long >= range.start + range.size) continue;
+    if (!best || range.size < best.size) best = range;
   }
-  return best ? { ...best } : undefined;
+  return best;
 }
 
 export function parseAws(data: AwsRanges): CloudPrefix[] {
@@ -123,7 +100,7 @@ export function parseCloudflare(text: string): CloudPrefix[] {
 
 /**
  * Service tags cover both address families; only IPv4 is in scope here, the
- * same restriction `ipv4ToInt`/`inCidr` already carry. A region-only breakdown
+ * same restriction `ipv4Range` carries. A region-only breakdown
  * of the umbrella tag ("AzureCloud.eastus") has no `systemService` of its own,
  * so it passes through with `service` undefined exactly like AWS's broad
  * "AMAZON" catch-all - `matchPrefix` still prefers it over the umbrella tag
@@ -158,14 +135,21 @@ async function fetchAzurePrefixes(signal: AbortSignal): Promise<CloudPrefix[]> {
   return data.ok && data.data ? parseAzure(data.data) : [];
 }
 
-let cache: { prefixes: CloudPrefix[]; fetchedAt: number } | null = null;
+/** `complete` is false when a provider's list could not be fetched. A hit still
+ *  stands then, but a miss proves nothing. */
+export interface CloudRanges {
+  ranges: CloudRange[];
+  complete: boolean;
+}
+
+let cache: (CloudRanges & { expiresAt: number }) | null = null;
 
 /**
  * Each provider is fetched independently and a failure drops only that
  * provider: a partial answer is a correct answer about the providers that did
  * respond, and the ASN table in `cloud.ts` still covers the rest.
  */
-const download = sharedLoader(async (signal): Promise<CloudPrefix[]> => {
+const download = sharedLoader(async (signal): Promise<CloudRanges> => {
   const [aws, gcp, cloudflare, azure] = await Promise.allSettled([
     getJson<AwsRanges>(AWS_URL, signal),
     getJson<GcpRanges>(GCP_URL, signal),
@@ -173,29 +157,28 @@ const download = sharedLoader(async (signal): Promise<CloudPrefix[]> => {
     fetchAzurePrefixes(signal),
   ]);
 
-  const prefixes: CloudPrefix[] = [];
-  if (aws.status === "fulfilled" && aws.value.ok && aws.value.data) {
-    prefixes.push(...parseAws(aws.value.data));
-  }
-  if (gcp.status === "fulfilled" && gcp.value.ok && gcp.value.data) {
-    prefixes.push(...parseGcp(gcp.value.data));
-  }
-  if (cloudflare.status === "fulfilled" && cloudflare.value.ok) {
-    prefixes.push(...parseCloudflare(cloudflare.value.text));
-  }
-  if (azure.status === "fulfilled") {
-    prefixes.push(...azure.value);
-  }
+  const lists = [
+    aws.status === "fulfilled" && aws.value.ok && aws.value.data ? parseAws(aws.value.data) : [],
+    gcp.status === "fulfilled" && gcp.value.ok && gcp.value.data ? parseGcp(gcp.value.data) : [],
+    cloudflare.status === "fulfilled" && cloudflare.value.ok
+      ? parseCloudflare(cloudflare.value.text)
+      : [],
+    azure.status === "fulfilled" ? azure.value : [],
+  ].map(indexPrefixes);
+  const ranges = lists.flat();
+  const complete = lists.every((list) => list.length > 0);
 
   // Only cache a useful answer, so a total outage retries on the next lookup
-  // instead of pinning an empty set for twelve hours.
-  if (prefixes.length > 0) cache = { prefixes, fetchedAt: Date.now() };
-  return prefixes;
+  // instead of pinning an empty set.
+  if (ranges.length > 0) {
+    cache = { ranges, complete, expiresAt: Date.now() + (complete ? TTL_MS : PARTIAL_TTL_MS) };
+  }
+  return { ranges, complete };
 });
 
-/** The published prefix set, refreshed at most twice a day. */
-export async function cloudPrefixes(signal: AbortSignal): Promise<CloudPrefix[]> {
-  if (cache && Date.now() - cache.fetchedAt < TTL_MS) return cache.prefixes;
+/** The published prefix set, refreshed twice a day once every list is in. */
+export async function cloudPrefixes(signal: AbortSignal): Promise<CloudRanges> {
+  if (cache && Date.now() < cache.expiresAt) return cache;
   return download(signal);
 }
 

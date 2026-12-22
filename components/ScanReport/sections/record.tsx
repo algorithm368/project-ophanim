@@ -46,7 +46,7 @@ function popularity(
   radar?: string,
 ): { value?: string; note: string } {
   if (umbrella !== undefined) {
-    return { value: `Umbrella rank ${umbrella.toLocaleString()}`, note: "" };
+    return { value: `Umbrella rank ${umbrella.toLocaleString("en-US")}`, note: "" };
   }
   if (radar) return { value: `Cloudflare Radar ${radar}`, note: "" };
   return {

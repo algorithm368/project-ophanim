@@ -45,18 +45,18 @@ export const cloudRangeSource: TiSource = {
   isEnabled: () => true,
   async check(domain, signal): Promise<SourceFinding> {
     try {
-      const [aRes, cnameRes, prefixes] = await Promise.all([
+      const [aRes, cnameRes, { ranges, complete }] = await Promise.all([
         // DO bit matches dnsSource, so the request is shared within a search.
         dohQuery(RESOLVERS.cloudflare, domain, "A", signal, true),
         dohQuery(RESOLVERS.cloudflare, domain, "CNAME", signal),
         cloudPrefixes(signal),
       ]);
-      if (prefixes.length === 0) {
+      if (ranges.length === 0) {
         return { status: "error", error: "No provider list could be fetched" };
       }
 
       const ips = answers(aRes);
-      const hit = ips.map((ip) => matchPrefix(ip, prefixes)).find((m) => m !== undefined);
+      const hit = ips.map((ip) => matchPrefix(ip, ranges)).find((m) => m !== undefined);
       if (hit) {
         const detail = [hit.region, hit.service].filter(Boolean).join(", ");
         const where = detail ? ` (${detail})` : "";
@@ -83,6 +83,9 @@ export const cloudRangeSource: TiSource = {
         };
       }
 
+      if (ips.length > 0 && !complete) {
+        return { status: "error", error: "Not every provider list could be fetched" };
+      }
       return { status: "ok", summary: "Does not resolve into a published cloud range" };
     } catch (err) {
       return {

@@ -1,4 +1,5 @@
 import { ageMark, type Vital } from "@/lib/ti/identity";
+import { formatDate } from "@/lib/ti/narrative";
 import { parseIP } from "@/lib/ip";
 import { hostFromUrl } from "@/lib/url";
 import type { MergedIndicator } from "./merge";
@@ -60,20 +61,13 @@ function certificateVital(m: MergedIndicator, flagged: boolean): Vital {
   return { key: "certificate", label: "Certificate", ...ageMark(tlsAgeDays), sub: sub || undefined, flagged };
 }
 
-/** The registration date as a date, when the engine gave one that parses. */
-function registered(created: string | undefined): string | undefined {
-  if (!created) return undefined;
-  const at = Date.parse(created);
-  return Number.isNaN(at) ? created : new Date(at).toISOString().slice(0, 10);
-}
-
 function domainVital(m: MergedIndicator, now: number, flagged: boolean): Vital {
   const host = m.detail.domain ?? hostFromUrl(m.detail.finalUrl ?? "");
   if (host && parseIP(host)) {
     return { key: "domain", label: "Domain", value: "None", sub: "a bare address, nothing registered", absent: true };
   }
   const age = domainAgeDays(m, now);
-  const date = registered(m.detail.domainCreated);
+  const date = formatDate(m.detail.domainCreated);
   const sub = [date && `registered ${date}`, m.detail.registrar].filter(Boolean).join(", ") || undefined;
   if (age === undefined) return { key: "domain", label: "Domain", value: "Unknown", sub: sub ?? "no registration date", absent: true };
   return { key: "domain", label: "Domain", ...ageMark(age), sub, flagged };

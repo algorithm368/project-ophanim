@@ -100,6 +100,15 @@ describe("urlScanProvider.check", () => {
     expect(two.link).toBe(`https://urlscan.io/search/#${encodeURIComponent("domain:a.example")}`);
   });
 
+  // urlscan answers 400 to an unquoted IPv6 address: the colons are syntax.
+  it("quotes an IPv6 address", async () => {
+    vi.mocked(getJson).mockResolvedValue(res({ results: [{ _id: "a" }] }));
+    const f = await urlScanProvider.check("2606:4700:4700::1111", "ip", signal);
+    const query = encodeURIComponent('ip:"2606:4700:4700::1111"');
+    expect(vi.mocked(getJson).mock.calls[0][0]).toContain(`q=${query}&`);
+    expect(f.link).toBe(`https://urlscan.io/search/#${query}`);
+  });
+
   it("reports no scans, rate limits, failures and errors", async () => {
     vi.mocked(getJson).mockResolvedValue(res({ results: [] }));
     expect((await urlScanProvider.check("a.example", "domain", signal)).status).toBe("empty");

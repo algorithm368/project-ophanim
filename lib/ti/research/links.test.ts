@@ -25,6 +25,9 @@ describe("researchLinks", () => {
         expect(links.censys).toBe("https://platform.censys.io/hosts/1.2.3.4");
         expect(links.shodan).toBe("https://www.shodan.io/host/1.2.3.4");
         expect(links.urlscan).toBe("https://urlscan.io/search/#1.2.3.4");
+        // Unquoted, the colons are query syntax and the search fails.
+        const v6 = linkMap("2606:4700::1111", "ip");
+        expect(v6.urlscan).toBe(`https://urlscan.io/search/#${encodeURIComponent('"2606:4700::1111"')}`);
         expect(links.triage).toBe("https://tria.ge/s?q=1.2.3.4");
         // ANY.RUN deep-links into an interactive scan of the host via /safe/.
         expect(links.anyrun).toBe("https://app.any.run/safe/http://1.2.3.4/");

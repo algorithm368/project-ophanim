@@ -250,11 +250,20 @@ export function formatBytes(bytes?: number): string | undefined {
   return `${value.toFixed(value >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
+/**
+ * A date as YYYY-MM-DD in UTC, the same for every reader. A locale format turns
+ * 3 April into 4/3 or 03/04, and the server and the browser need not agree on
+ * either the locale or the time zone.
+ *
+ * Feeds that write a time with no zone ("2026-04-03 02:00:00") mean UTC, which
+ * `Date.parse` alone would read as the reader's own zone.
+ */
 export function formatDate(value?: string): string | undefined {
   if (!value) return undefined;
-  const ms = Date.parse(value);
+  const zoneless = /^\d{4}-\d{2}-\d{2}[T ][\d:.]+$/.test(value);
+  const ms = Date.parse(zoneless ? `${value.replace(" ", "T")}Z` : value);
   if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleDateString();
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
 const VERDICT_PHRASE: Record<Verdict, string> = {

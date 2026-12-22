@@ -93,8 +93,10 @@ export function researchLinks(
     // pivot on, so only the indicator-agnostic Pulsedive applies there.
     const osint: ResearchLink[] = [];
     if (kind === "ip") {
+        // Quoted for IPv6, whose colons are urlscan query syntax.
+        const query = v.includes(":") ? encodeURIComponent(quoted) : e;
         osint.push(
-            { id: "urlscan", name: "URLScan", url: `https://urlscan.io/search/#${e}` },
+            { id: "urlscan", name: "URLScan", url: `https://urlscan.io/search/#${query}` },
             {
                 id: "censys",
                 name: "Censys",

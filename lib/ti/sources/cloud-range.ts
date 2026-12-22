@@ -31,11 +31,14 @@ export const cloudRangeSource: TiSource = {
   isEnabled: () => true,
   async check(ip, signal): Promise<SourceFinding> {
     try {
-      const prefixes = await cloudPrefixes(signal);
-      if (prefixes.length === 0) {
+      const { ranges, complete } = await cloudPrefixes(signal);
+      if (ranges.length === 0) {
         return { status: "error", error: "No provider list could be fetched" };
       }
-      const hit = matchPrefix(ip, prefixes);
+      const hit = matchPrefix(ip, ranges);
+      if (!hit && !complete) {
+        return { status: "error", error: "Not every provider list could be fetched" };
+      }
       if (!hit) {
         return { status: "ok", summary: "Not in a published cloud range" };
       }

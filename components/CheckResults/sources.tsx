@@ -4,6 +4,7 @@ import { memo, useMemo, useState } from "react";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import type { SourceMeta, SourceResult } from "@/lib/ti/types";
 import { algoFromLength } from "@/lib/hash";
+import { detectorKind } from "@/lib/ti/detector-bars";
 import { panelRows, type PanelRow } from "@/lib/ti/panel-rows";
 import { sourceWeight } from "@/lib/ti/weight";
 import { cn } from "@/lib/utils";
@@ -95,29 +96,33 @@ function noSummaryReason(skipped: boolean, keyEnv?: string): string {
 }
 
 /** One semantic state per source, driving the status dot and the verdict word. */
-type SourceTone = "flagged" | "low" | "clean" | "error" | "limited" | "skipped";
+type SourceTone = "flagged" | "low" | "clean" | "silent" | "error" | "limited" | "skipped";
 
 function sourceTone(result: SourceResult): SourceTone {
-    const { status } = result;
-    const score = result.score ?? 0;
-    if (status === "ok" && (result.malicious === true || score >= 40))
-        return "flagged";
-    if (status === "ok" && score > 0) return "low";
-    if (status === "ok") return "clean";
-    if (status === "error" || status === "timeout") return "error";
-    if (status === "rate_limited") return "limited";
-    return "skipped";
+    switch (detectorKind(result)) {
+        case "flagged":
+            return "flagged";
+        case "clean":
+            return (result.score ?? 0) > 0 ? "low" : "clean";
+        case "no verdict":
+            return "silent";
+        case "failed":
+            return result.status === "rate_limited" ? "limited" : "error";
+        case "n/a":
+            return "skipped";
+    }
 }
 
 /** Ledger order: what moved the score first, then what answered clean, then
- *  what never answered. */
+ *  what had nothing to say, then what never answered. */
 const TONE_RANK: Record<SourceTone, number> = {
     flagged: 0,
     low: 1,
     clean: 2,
-    error: 3,
-    limited: 3,
-    skipped: 4,
+    silent: 3,
+    error: 4,
+    limited: 4,
+    skipped: 5,
 };
 
 /** The row's left edge is the only color in the breakdown (verdict-family).
@@ -127,6 +132,7 @@ const TONE_EDGE: Record<SourceTone, string> = {
     flagged: "bg-red-500",
     low: "bg-amber-500",
     clean: "bg-emerald-500",
+    silent: "",
     error: "bg-muted-foreground/40",
     limited: "bg-amber-500",
     skipped: "",
@@ -136,6 +142,7 @@ const TONE_LABEL: Record<SourceTone, string> = {
     flagged: "Flagged",
     low: "Low risk",
     clean: "Clear",
+    silent: "No verdict",
     error: "No response",
     limited: "Rate limited",
     skipped: "Skipped",
@@ -186,8 +193,7 @@ export const SourceBreakdown = memo(function SourceBreakdown({
         [pending, metas, sources],
     );
     const flagged = rows.detectors.filter((r) => r.result && sourceTone(r.result) === "flagged").length;
-    const total = rows.detectors.length + rows.context.length;
-    const settled = [...rows.detectors, ...rows.context].filter((r) => r.result).length;
+    const answered = [...rows.detectors, ...rows.context].filter((r) => r.result?.status === "ok").length;
 
     return (
         <Tile
@@ -202,7 +208,7 @@ export const SourceBreakdown = memo(function SourceBreakdown({
                             className="size-1.5 animate-pulse rounded-full bg-foreground/40"
                         />
                     )}
-                    {flagged} of {rows.detectors.length} flagged, {pending ? settled : total} answered
+                    {flagged} of {rows.detectors.length} flagged, {answered} answered
                 </span>
             }
             className="overflow-x-auto p-0"
@@ -380,8 +386,9 @@ function AnsweredRow({
     const summary = errored
         ? (result.error ?? "Lookup failed")
         : (result.summary || noSummaryReason(skipped, source.keyEnv));
-    const placed = !isContext && status === "ok";
-    const showVerdict = !isContext || tone !== "clean";
+    const placed = !isContext && status === "ok" && result.score !== undefined;
+    // A context source that answered has nothing to say here either way.
+    const quiet = isContext && (tone === "clean" || tone === "silent");
 
     return (
         <>
@@ -395,7 +402,7 @@ function AnsweredRow({
                     title={isContext ? "Context" : TONE_LABEL[tone]}
                     className={cn(
                         "w-[3px] p-0",
-                        !(isContext && tone === "clean") && TONE_EDGE[tone],
+                        !quiet && TONE_EDGE[tone],
                     )}
                 >
                     <span className="sr-only">
@@ -404,10 +411,10 @@ function AnsweredRow({
                 </td>
                 <NameCells source={source} indicator={indicator} kind={kind} />
                 <td className="px-3 py-1.5 font-mono text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase">
-                    {showVerdict ? (
-                        <Typed text={TONE_LABEL[tone]} />
-                    ) : (
+                    {quiet ? (
                         <span className="sr-only">No verdict</span>
+                    ) : (
+                        <Typed text={TONE_LABEL[tone]} />
                     )}
                 </td>
                 <td className="px-3 py-1.5">

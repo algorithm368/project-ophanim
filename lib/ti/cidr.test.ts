@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cidrContains, ipv4ToLong, ipv6ToBigInt } from "./cidr";
+import { cidrContains, ipv4Range, ipv4ToLong, ipv6ToBigInt } from "./cidr";
 
 describe("ipv4ToLong", () => {
   it("converts dotted-quad to a 32-bit integer", () => {
@@ -13,6 +13,19 @@ describe("ipv4ToLong", () => {
     expect(ipv4ToLong("not-an-ip")).toBeNull();
     expect(ipv4ToLong("2001:db8::1")).toBeNull();
     expect(ipv4ToLong("1.2.3.999")).toBeNull();
+  });
+});
+
+describe("ipv4Range", () => {
+  it("gives the first address and the size, aligned to the block", () => {
+    expect(ipv4Range("1.2.3.4/24")).toEqual({ start: 16_909_056, size: 256 });
+    expect(ipv4Range("0.0.0.0/0")).toEqual({ start: 0, size: 4_294_967_296 });
+  });
+
+  it("is null for anything that is not an IPv4 block", () => {
+    for (const bad of ["1.2.3.4", "1.2.3.4/33", "1.2.3.4/x", "nope/8", "2001:db8::/32"]) {
+      expect(ipv4Range(bad)).toBeNull();
+    }
   });
 });
 
