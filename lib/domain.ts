@@ -37,16 +37,26 @@ const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 // Label: 1-63 chars, alphanumeric + hyphen, no leading/trailing hyphen.
 const LABEL_RE = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
-// Common two-level public suffixes, so we keep three labels for e.g. bbc.co.uk.
+// Second-level labels that country registries sell names under, as in com.ar or
+// co.il. ponytail: a rule and a short list, not the full Public Suffix List. If
+// more countries turn up wrong, move to a package that ships that list.
+const GENERIC_SLDS = new Set(["com", "co", "net", "org", "gov", "edu", "ac", "mil", "gob"]);
+
+// Country suffixes whose second label is not one of the generic ones above.
 const MULTI_TLDS = new Set([
-  "co.uk", "org.uk", "gov.uk", "ac.uk", "me.uk", "ltd.uk", "plc.uk",
-  "co.th", "in.th", "ac.th", "go.th", "or.th", "net.th",
-  "com.au", "net.au", "org.au", "edu.au", "gov.au",
-  "co.nz", "net.nz", "org.nz",
-  "co.jp", "ne.jp", "or.jp", "go.jp",
-  "com.br", "com.cn", "com.sg", "com.mx", "com.tr", "com.tw", "com.hk",
-  "co.kr", "co.in", "co.za", "co.id", "com.my", "com.ph", "com.vn",
+  "me.uk", "ltd.uk", "plc.uk", "sch.uk", "nhs.uk", "police.uk",
+  "in.th", "go.th", "or.th", "mi.th",
+  "ne.jp", "or.jp", "go.jp", "ad.jp",
+  "or.kr", "go.kr", "ne.kr", "re.kr",
+  "web.id", "or.id", "go.id", "sch.id", "my.id", "biz.id",
+  "or.ke", "go.ke", "or.tz", "go.tz", "or.ug", "go.ug",
+  "or.at", "gv.at", "id.au", "asn.au", "web.za", "nic.in", "firm.in",
 ]);
+
+/** Whether the last two labels are a suffix names are sold under, not a name. */
+function isCountrySuffix(sld: string, tld: string): boolean {
+  return (tld.length === 2 && GENERIC_SLDS.has(sld)) || MULTI_TLDS.has(`${sld}.${tld}`);
+}
 
 /**
  * Parse and validate a domain name. Accepts bare hostnames or pasted URLs
@@ -84,7 +94,7 @@ export function parseDomain(input: string): ParsedDomain | null {
 
   const lastTwo = labels.slice(-2).join(".");
   const registrable =
-    labels.length >= 3 && MULTI_TLDS.has(lastTwo)
+    labels.length >= 3 && isCountrySuffix(labels.at(-2)!, tld)
       ? labels.slice(-3).join(".")
       : lastTwo;
 

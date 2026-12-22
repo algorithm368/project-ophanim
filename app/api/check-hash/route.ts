@@ -1,5 +1,4 @@
-import { parseHash } from "@/lib/hash";
-import type { HashAlgorithm } from "@/lib/hash";
+import { algoFromLength, parseHash } from "@/lib/hash";
 import { checkHash } from "@/lib/ti/hash/check";
 import { hashSources } from "@/lib/ti/hash/registry";
 import {
@@ -16,10 +15,8 @@ export const dynamic = "force-dynamic";
 // (several sources in lib/ti/hash/registry.ts share it).
 export const maxDuration = 30;
 
-type ParsedHashInput = { hash: string; algorithm: HashAlgorithm };
-
 /** Validate the hash up front, returning the clean hash or an error Response. */
-function validateHash(raw: string | null): Validated<ParsedHashInput> {
+function validateHash(raw: string | null): Validated<string> {
   if (!raw) {
     return {
       error: Response.json(
@@ -37,18 +34,18 @@ function validateHash(raw: string | null): Validated<ParsedHashInput> {
       ),
     };
   }
-  return { value: { hash: parsed.hash, algorithm: parsed.algorithm } };
+  return { value: parsed.hash };
 }
 
-const route = makeIndicatorRoute<ParsedHashInput, HashCheckResult>({
+const route = makeIndicatorRoute<string, HashCheckResult>({
   paramName: "hash",
   label: "hash",
   sources: hashSources,
   validate: validateHash,
-  getCached: ({ hash }) => getCachedHashResult(hash),
-  setCached: ({ hash }, result) => setCachedHashResult(hash, result),
-  run: ({ hash, algorithm }, onSettled) =>
-    checkHash(hash, algorithm, onSettled),
+  getCached: getCachedHashResult,
+  setCached: setCachedHashResult,
+  // validateHash only passes digests of a known length.
+  run: (hash, onSettled) => checkHash(hash, algoFromLength(hash)!, onSettled),
 });
 
 // The second lock. proxy.ts already refuses anonymous callers; this is what

@@ -23,9 +23,12 @@ export default process.env.NODE_ENV === "development"
 export const config = {
   // Everything except: Auth.js's own endpoints (guarding them would leave no
   // way to sign in), the two pages a signed-out visitor is *sent* to (guarding
-  // them would redirect the sign-in page to itself), Next's build output, and
-  // static files served from public/.
+  // them would redirect the sign-in page to itself), and Next's build output.
+  //
+  // Nothing is excluded by file extension. An indicator is a path segment here,
+  // so /scan/<url ending in .png> would match such a rule and open signed out.
+  // There is no public/ folder; if one appears, exclude its files by full name.
   matcher: [
-    "/((?!api/auth|sign-in|auth-error|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|txt|xml|webmanifest)$).*)",
+    "/((?!api/auth|sign-in|auth-error|_next/static|_next/image|favicon.ico$).*)",
   ],
 };

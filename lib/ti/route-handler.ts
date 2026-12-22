@@ -14,7 +14,7 @@ type IndicatorResult = {
   checkedAt: string;
 };
 
-interface RouteConfig<V, R extends IndicatorResult> {
+interface RouteConfig<V extends string, R extends IndicatorResult> {
   /** Body field / query param that carries the indicator (e.g. "ip"). */
   paramName: string;
   /** Used in error logs, e.g. "ip" -> "[ti] ip check failed". */
@@ -64,8 +64,11 @@ function isTruthy(value: string | null): boolean {
  * Builds the `GET`/`POST` handlers shared by every indicator route. GET and the
  * non-streaming POST return a single JSON result (cached or fresh); a POST that
  * accepts `application/x-ndjson` streams per-source progress.
+ *
+ * The value is a string because it is also the history key. An object there
+ * turned into "[object Object]", which gave every file hash one shared history.
  */
-export function makeIndicatorRoute<V, R extends IndicatorResult>(
+export function makeIndicatorRoute<V extends string, R extends IndicatorResult>(
   config: RouteConfig<V, R>,
 ) {
   const snapshotOf = (result: R) => ({
@@ -102,7 +105,7 @@ export function makeIndicatorRoute<V, R extends IndicatorResult>(
     refresh: boolean,
     cacheable: boolean,
   ): Promise<Response> {
-    const histKey = String(value);
+    const histKey: string = value;
     // null (rather than an empty array) marks "never read", so a forced
     // refresh below falls back to a fresh LRANGE instead of appending onto
     // nothing.
@@ -142,11 +145,16 @@ export function makeIndicatorRoute<V, R extends IndicatorResult>(
 
   function streamResult(value: V, refresh: boolean): Response {
     const encoder = new TextEncoder();
-    const histKey = String(value);
+    const histKey: string = value;
+    // Set when the reader leaves. Writing to a cancelled stream throws, which
+    // used to abort the lookup and lose answers whose quota was already spent,
+    // so the events are dropped and the result is still cached.
+    let gone = false;
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
-        const send = (obj: unknown) =>
-          controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+        const send = (obj: unknown) => {
+          if (!gone) controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+        };
 
         try {
           let priorHistory: HistorySnapshot[] | null = null;
@@ -186,8 +194,11 @@ export function makeIndicatorRoute<V, R extends IndicatorResult>(
           console.error(`[ti] ${config.label} check failed:`, err);
           send({ type: "error", error: GENERIC_ERROR });
         } finally {
-          controller.close();
+          if (!gone) controller.close();
         }
+      },
+      cancel() {
+        gone = true;
       },
     });
 

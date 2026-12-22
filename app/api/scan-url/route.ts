@@ -7,6 +7,7 @@ import {
   pollCloudflareScan,
   submitCloudflareScan,
 } from "@/lib/ti/url/active/cloudflare";
+import { giveUpOnStale } from "@/lib/ti/url/active/give-up";
 import { rememberBatch } from "@/lib/ti/url/active/scan-history";
 import { recordEngineHealth, scanOutcomes } from "@/lib/ti/url/active/engine-health";
 import {
@@ -135,9 +136,9 @@ async function submitScanRoute(request: NextRequest): Promise<Response> {
 /**
  * Resume a submitted batch: poll each scan that has not finished.
  *
- * A scan still running is reported as running, never as an error. The quota is
- * already spent and the provider is still working, so the only correct answer
- * is "not yet".
+ * A scan still running is reported as running and not as an error: the quota is
+ * already spent and the provider is still working. That holds for ten minutes,
+ * after which the page is told it failed (see give-up.ts).
  */
 async function pollScanRoute(request: NextRequest): Promise<Response> {
   const creds = readScanCredentials();
@@ -179,7 +180,10 @@ async function pollScanRoute(request: NextRequest): Promise<Response> {
       : null,
     recordEngineHealth(scanOutcomes(batch.scans, scans, batch.submittedAt, Date.now())),
   ]);
-  return Response.json(updated);
+  return Response.json({
+    ...updated,
+    scans: giveUpOnStale(scans, batch.submittedAt, Date.now()),
+  });
 }
 
 // The second lock. proxy.ts already refuses anonymous callers; this is what
