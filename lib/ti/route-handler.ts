@@ -25,6 +25,11 @@ interface RouteConfig<V extends string, R extends IndicatorResult> {
   getCached: (value: V) => Promise<R | null>;
   setCached: (value: V, result: R) => Promise<void>;
   run: (value: V, onSettled?: (r: SourceResult) => void) => Promise<R>;
+  /**
+   * Plain-word facts about the indicator (lib/ti/facts.ts), added to every
+   * JSON answer, cached or fresh, so another tool need not read sources.
+   */
+  describe?: (result: R) => string[];
 }
 
 const GENERIC_ERROR =
@@ -119,7 +124,7 @@ export function makeIndicatorRoute<V extends string, R extends IndicatorResult>(
       ]);
       if (cached) {
         return Response.json(
-          { ...cached, cached: true, history },
+          { ...cached, facts: config.describe?.(cached), cached: true, history },
           cacheable ? { headers: CACHE_HEADERS } : undefined,
         );
       }
@@ -136,7 +141,12 @@ export function makeIndicatorRoute<V extends string, R extends IndicatorResult>(
         recordHealth(config.label, result.sources),
       ]);
       const history = await nextHistory(priorHistory, written, histKey);
-      return Response.json({ ...result, cached: false, history });
+      return Response.json({
+        ...result,
+        facts: config.describe?.(result),
+        cached: false,
+        history,
+      });
     } catch (err) {
       console.error(`[ti] ${config.label} check failed:`, err);
       return Response.json({ error: GENERIC_ERROR }, { status: 502 });
