@@ -62,6 +62,24 @@ describe("feodoSource.check", () => {
     expect(getJson).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the download going for others when the first caller gives up", async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(getJson).mockImplementation(
+      (_url, s) =>
+        new Promise((resolve, reject) => {
+          answer = resolve as typeof answer;
+          s.addEventListener("abort", () => reject(s.reason));
+        }),
+    );
+    const first = new AbortController();
+    const gaveUp = feodoSource.check("1.2.3.4", first.signal);
+    const waiting = feodoSource.check("1.2.3.4", signal);
+    first.abort(new DOMException("t", "TimeoutError"));
+    expect((await gaveUp).status).toBe("timeout");
+    answer({ ok: true, status: 200, data: [{ ip_address: "1.2.3.4" }], text: "" });
+    expect((await waiting).malicious).toBe(true);
+  });
+
   it("errors when the feed is unavailable or not a list", async () => {
     reply(null, false);
     expect(await feodoSource.check("1.2.3.4", signal)).toEqual({

@@ -4,6 +4,7 @@ import { cache, Suspense } from "react";
 import Checker from "@/components/Checker";
 import { ResultSkeleton } from "@/components/result-skeleton";
 import { detectIOC } from "@/lib/ioc";
+import { requireSession } from "@/lib/require-session";
 import { modeHref } from "@/lib/route-mode";
 import { getCachedResultFor } from "@/lib/ti/cache";
 import { getHistory } from "@/lib/ti/history";
@@ -36,6 +37,9 @@ interface CachedPage {
 const fetchCached = cache(async (decoded: string): Promise<CachedPage> => {
   const kind = detectIOC(decoded);
   if (!kind || kind === "url") return { result: null };
+  // The second lock, as in the API routes: proxy.ts sends signed-out visitors
+  // away, and if it ever misses one, they get no stored result.
+  if (await requireSession()) return { result: null };
 
   // `kind` and the route factory's `label` are the same strings, which is what
   // keeps this reading the keys recordHistory() writes. The history read is

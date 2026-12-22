@@ -1,5 +1,5 @@
 import type { GeoContext } from "../types";
-import { getJson, isTimeout } from "../http";
+import { getJson } from "../http";
 import { type RdapIpResponse, rdapIpToGeo } from "../sources/rdap-ip";
 import { type FreeIpApiResponse, freeIpApiToGeo } from "../sources/freeipapi";
 import { countryKeyIndex, countryVoteKey } from "./geokit";
@@ -96,16 +96,16 @@ export async function fetchRdapCountries(
         const geo = rdapIpToGeo(data);
         if (geo.countryCode) out.set(ip, geo);
       }
-    } catch (err) {
-      if (isTimeout(err)) throw err; // propagate abort/cancel; degrade on real errors
-      // else: drop this IP's authority boost
+    } catch {
+      // Drop this IP's authority boost, on a timeout too: the main answer is
+      // already in, and a slow extra must not take the whole table with it.
     }
   });
   return out;
 }
 
 /** Fetch freeipapi geo per IP, concurrency-capped. A third city/coords voter
- *  for the bulk path. Failures drop out silently; aborts propagate. */
+ *  for the bulk path. Failures and timeouts drop out silently. */
 export async function fetchFreeIpApiGeo(
   ips: string[],
   signal: AbortSignal,
@@ -122,9 +122,8 @@ export async function fetchFreeIpApiGeo(
       if (ok && data && (data.countryCode || data.countryName)) {
         out.set(ip, freeIpApiToGeo(data));
       }
-    } catch (err) {
-      if (isTimeout(err)) throw err; // propagate abort/cancel; degrade on real errors
-      // else: drop this IP's freeipapi corroboration
+    } catch {
+      // Drop this IP's freeipapi corroboration, on a timeout too (see above).
     }
   });
   return out;

@@ -92,8 +92,9 @@ export async function bulkIpInfo(
     );
     if (!ok || !data) return new Map();
     return mapIpInfoBatch(ips, data);
-  } catch (err) {
-    if (isTimeout(err)) throw err; // propagate abort/timeout; degrade on real errors
+  } catch {
+    // A second opinion on ip-api's answer, so a slow or failed one is left out
+    // rather than failing the whole table.
     return new Map();
   }
 }

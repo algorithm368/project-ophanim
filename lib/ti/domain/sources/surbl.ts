@@ -13,9 +13,13 @@ const BITS: { bit: number; label: string }[] = [
   { bit: 128, label: "cracked" },
 ];
 
+// 127.0.0.1 means "your access is blocked" on the public nameservers
+// (https://surbl.org/guidelines, read 2026-12-22); 127.0.0.255 is a refusal too.
+const REFUSED = new Set(["127.0.0.1", "127.0.0.255"]);
+
 export function decode(addr: string): { labels: string[]; malicious: boolean } | null {
-  // Listings are 127.0.0.<mask>; 127.0.0.255 means the query was refused.
-  if (!addr.startsWith("127.0.0.") || addr === "127.0.0.255") return null;
+  // Listings are 127.0.0.<mask>.
+  if (!addr.startsWith("127.0.0.") || REFUSED.has(addr)) return null;
   const mask = Number(addr.split(".")[3]);
   if (!Number.isFinite(mask) || mask === 0) return null;
   const labels = BITS.filter(({ bit }) => mask & bit).map(({ label }) => label);
@@ -42,6 +46,10 @@ export const surblSource: TiSource = {
       const decoded = addrs.map(decode).filter((d) => d !== null);
 
       if (decoded.length === 0) {
+        // A refusal says nothing about the domain, so it must not vote clean.
+        if (addrs.some((a) => REFUSED.has(a))) {
+          return { status: "rate_limited", summary: "Query refused (public-resolver limit)" };
+        }
         return { status: "ok", score: 0, summary: "Not listed" };
       }
 

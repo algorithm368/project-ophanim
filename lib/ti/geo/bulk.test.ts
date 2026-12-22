@@ -70,12 +70,13 @@ describe("selectUncertainIps", () => {
 });
 
 describe("fetchRdapCountries", () => {
-  it("propagates an abort/timeout instead of swallowing it", async () => {
-    const abortErr = new DOMException("The operation was aborted", "AbortError");
-    vi.mocked(getJson).mockRejectedValue(abortErr);
-    await expect(
-      fetchRdapCountries(["1.1.1.1"], new AbortController().signal, 2),
-    ).rejects.toBe(abortErr);
+  it("keeps the IPs that answered when another one times out", async () => {
+    vi.mocked(getJson).mockImplementation(async (url) => {
+      if (url.includes("1.1.1.1")) throw new DOMException("t", "TimeoutError");
+      return { ok: true, data: { country: "US" } } as never;
+    });
+    const out = await fetchRdapCountries(["1.1.1.1", "8.8.8.8"], new AbortController().signal, 2);
+    expect([...out.keys()]).toEqual(["8.8.8.8"]);
   });
 
   it("degrades to an empty map on a real network error", async () => {
@@ -104,12 +105,13 @@ describe("fetchFreeIpApiGeo", () => {
     expect(out.get("1.2.3.4")?.asn).toBe("AS14618");
   });
 
-  it("propagates an abort/timeout instead of swallowing it", async () => {
-    const abortErr = new DOMException("The operation was aborted", "AbortError");
-    vi.mocked(getJson).mockRejectedValue(abortErr);
-    await expect(
-      fetchFreeIpApiGeo(["1.1.1.1"], new AbortController().signal, 2),
-    ).rejects.toBe(abortErr);
+  it("keeps the IPs that answered when another one times out", async () => {
+    vi.mocked(getJson).mockImplementation(async (url) => {
+      if (url.includes("1.1.1.1")) throw new DOMException("t", "TimeoutError");
+      return { ok: true, data: { countryCode: "US" } } as never;
+    });
+    const out = await fetchFreeIpApiGeo(["1.1.1.1", "8.8.8.8"], new AbortController().signal, 2);
+    expect([...out.keys()]).toEqual(["8.8.8.8"]);
   });
 
   it("degrades to an empty map on a real network error", async () => {

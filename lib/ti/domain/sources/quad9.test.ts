@@ -31,8 +31,20 @@ describe("quad9Verdict", () => {
     });
   });
 
-  it("errors only when both resolvers fail", () => {
-    expect(quad9Verdict("error", "error").status).toBe("error");
+  it("errors when Quad9 fails, whatever the control says", () => {
+    for (const control of ["resolves", "nxdomain", "error"] as const) {
+      const v = quad9Verdict("error", control);
+      expect(v.status).toBe("error");
+      expect(v.score).toBeUndefined();
+    }
+  });
+
+  it("errors when a possible block cannot be confirmed", () => {
+    expect(quad9Verdict("nxdomain", "error").status).toBe("error");
+  });
+
+  it("is clean when Quad9 resolves the name and only the control fails", () => {
+    expect(quad9Verdict("resolves", "error")).toMatchObject({ status: "ok", score: 0 });
   });
 
   it("is inconclusive when the control resolver can't resolve the domain", () => {

@@ -71,13 +71,10 @@ export const spamhausDblSource: TiSource = {
       const result = classifyDbl(addrs);
 
       if (!result.listed) {
-        return {
-          status: "ok",
-          score: 0,
-          summary: result.refused
-            ? "Query refused (open-resolver limit)"
-            : "Not listed",
-        };
+        // A refusal says nothing about the domain, so it must not vote clean.
+        return result.refused
+          ? { status: "rate_limited", summary: "Query refused (open-resolver limit)" }
+          : { status: "ok", score: 0, summary: "Not listed" };
       }
 
       return {

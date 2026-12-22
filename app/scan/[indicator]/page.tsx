@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ResultSkeleton } from "@/components/result-skeleton";
 import { detectIOC } from "@/lib/ioc";
 import type { IOCType } from "@/lib/ioc";
+import { requireSession } from "@/lib/require-session";
 import { getCachedScanBatch } from "@/lib/ti/cache";
 import { scanTargetsFor } from "@/lib/ti/url/active/targets";
 import { ScanReport } from "@/components/ScanReport";
@@ -75,6 +76,9 @@ async function CachedScanReport({
   decoded,
   kind,
 }: Readonly<{ decoded: string; kind: IOCType }>) {
-  const initialBatch = await getCachedScanBatch(decoded);
+  // The second lock, as in the API routes: proxy.ts sends signed-out visitors
+  // away, and if it ever misses one, they get an empty page and not a scan.
+  const refused = await requireSession();
+  const initialBatch = refused ? null : await getCachedScanBatch(decoded);
   return <ScanReport indicator={decoded} kind={kind} initialBatch={initialBatch} />;
 }

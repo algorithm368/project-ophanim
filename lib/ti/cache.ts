@@ -35,10 +35,29 @@ const SCAN_KEY_PREFIX = "ti:urlscan:v1:";
 const GREYNOISE_ID_KEY_PREFIX = "ti:greynoise-id:v1:";
 const GREYNOISE_ID_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const DEFAULT_TTL_SECONDS = 7 * 24 * 60 * 60; // 1 week
+/** How long a result with a hole in it is kept. An hour covers repeat views
+ *  while someone works a case without paying for the fan-out each time. */
+const PARTIAL_TTL_SECONDS = 60 * 60;
 
 function ttlSeconds(): number {
   const raw = Number(process.env.TI_CACHE_TTL_SECONDS);
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_TTL_SECONDS;
+}
+
+/**
+ * How long to keep a check result: the full TTL, or an hour when a source that
+ * moves the score failed or timed out, so a "clean" that only means VirusTotal
+ * was down does not stand for a week.
+ *
+ * `rate_limited` keeps the full TTL on purpose. A spent daily quota or a
+ * refused resolver answers the same an hour later, and re-running every lookup
+ * that often would spend the other sources' quota to learn nothing.
+ */
+function resultTtl(result: AnyCheckResult): number {
+  const partial = result.sources.some(
+    (s) => s.source.weight > 0 && (s.status === "error" || s.status === "timeout"),
+  );
+  return partial ? Math.min(PARTIAL_TTL_SECONDS, ttlSeconds()) : ttlSeconds();
 }
 
 // `undefined` = not yet resolved, `null` = no credentials (cache disabled).
@@ -156,9 +175,9 @@ export function getCachedResult(ip: string): Promise<CheckResult | null> {
   return getCached<CheckResult>(KEY_PREFIX, ip);
 }
 
-/** Stores a result under its IP with the default TTL. Failures are swallowed. */
+/** Stores a result under its IP (see resultTtl). Failures are swallowed. */
 export function setCachedResult(ip: string, result: CheckResult): Promise<void> {
-  return setCached(KEY_PREFIX, ip, result);
+  return setCached(KEY_PREFIX, ip, result, resultTtl(result));
 }
 
 /** What GreyNoise answers "what is this address", independent of its score. */
@@ -200,12 +219,12 @@ export function getCachedDomainResult(
   return getCached<DomainCheckResult>(DOMAIN_KEY_PREFIX, domain);
 }
 
-/** Stores a domain result with the default TTL. Failures are swallowed. */
+/** Stores a domain result (see resultTtl). Failures are swallowed. */
 export function setCachedDomainResult(
   domain: string,
   result: DomainCheckResult,
 ): Promise<void> {
-  return setCached(DOMAIN_KEY_PREFIX, domain, result);
+  return setCached(DOMAIN_KEY_PREFIX, domain, result, resultTtl(result));
 }
 
 /** Returns the stored active-scan batch for an indicator, or null on miss. */
@@ -231,12 +250,12 @@ export function getCachedHashResult(
   return getCached<HashCheckResult>(HASH_KEY_PREFIX, hash);
 }
 
-/** Stores a hash result with the default TTL. Failures are swallowed. */
+/** Stores a hash result (see resultTtl). Failures are swallowed. */
 export function setCachedHashResult(
   hash: string,
   result: HashCheckResult,
 ): Promise<void> {
-  return setCached(HASH_KEY_PREFIX, hash, result);
+  return setCached(HASH_KEY_PREFIX, hash, result, resultTtl(result));
 }
 
 /**

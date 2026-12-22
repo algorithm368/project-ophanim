@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { IOCType } from "@/lib/ioc";
+import { readNdjson } from "@/lib/ndjson";
 import type { ResearchProviderMeta, ResearchResult } from "@/lib/ti/research";
 
 /** Progressive state of the live research lane, filled in as the NDJSON stream
@@ -49,29 +50,6 @@ type StreamEvent =
  * main TI fan-out) and the same key carries through to when results render —
  * no refetch on the loading→result transition.
  */
-/**
- * An NDJSON body as a stream of parsed events.
- *
- * The framing (chunk boundaries falling mid-line, the trailing partial line
- * held back until the next chunk completes it) is this generator's business, so
- * the consumer only ever sees whole events.
- */
-async function* ndjson<T>(body: ReadableStream<Uint8Array>): AsyncGenerator<T> {
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines.filter((l) => l.trim())) {
-            yield JSON.parse(line) as T;
-        }
-    }
-}
-
 export function useResearchStream(
     indicator: string | null,
     kind: IOCType | null,
@@ -100,7 +78,7 @@ export function useResearchStream(
                     snapshot(true, true);
                     return;
                 }
-                for await (const evt of ndjson<StreamEvent>(res.body)) {
+                for await (const evt of readNdjson<StreamEvent>(res.body)) {
                     switch (evt.type) {
                         case "start":
                             metas = evt.providers ?? [];

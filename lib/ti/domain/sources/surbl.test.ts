@@ -32,6 +32,7 @@ describe("decode (SURBL bitmask)", () => {
 
   it("returns null for the refused sentinel and non-127.0.0.x answers", () => {
     expect(decode("127.0.0.255")).toBeNull();
+    expect(decode("127.0.0.1")).toBeNull();
     expect(decode("127.0.0.0")).toBeNull();
     expect(decode("8.8.8.8")).toBeNull();
   });
@@ -59,7 +60,13 @@ describe("surblSource.check", () => {
       score: 65,
       summary: "Listed on SURBL: phishing, malware",
     });
-    expect((await check(["127.0.0.255"])).summary).toBe("Not listed");
+    for (const refusal of ["127.0.0.1", "127.0.0.255"]) {
+      expect(await check([refusal])).toEqual({
+        status: "rate_limited",
+        summary: "Query refused (public-resolver limit)",
+      });
+    }
+    expect((await check(["8.8.8.8"])).summary).toBe("Not listed");
     expect((await check(dnsError("ENOTFOUND"))).summary).toBe("Not listed");
     expect((await check(dnsError("ENODATA"))).summary).toBe("Not listed");
   });

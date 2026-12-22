@@ -5,15 +5,18 @@ import { NextRequest } from "next/server";
 // observable without Redis. recordHistory returns what it wrote, which is
 // what lets the route append locally instead of calling getHistory again;
 // getHistory is a spy so tests can assert how many round trips it took.
-const { store, history, getHistorySpy, recordHealthSpy } = vi.hoisted(() => ({
+const { store, keys, history, getHistorySpy, recordHealthSpy } = vi.hoisted(() => ({
   store: [] as Array<Record<string, unknown>>,
+  // Every key recordHistory was asked to write under.
+  keys: [] as string[],
   // When set, recordHistory dedupes the point, as it does within the hour.
   history: { dedupe: false },
   getHistorySpy: vi.fn(),
   recordHealthSpy: vi.fn(),
 }));
 vi.mock("@/lib/ti/history", () => ({
-  recordHistory: async (_k: string, _v: string, snap: Record<string, unknown>) => {
+  recordHistory: async (_k: string, key: string, snap: Record<string, unknown>) => {
+    keys.push(key);
     if (history.dedupe) return null;
     store.push(snap);
     return snap;
@@ -78,6 +81,7 @@ async function readEvents(res: Response): Promise<NdjsonEvent[]> {
 
 beforeEach(() => {
   store.length = 0;
+  keys.length = 0;
   history.dedupe = false;
   getHistorySpy.mockReset().mockImplementation(async () => [...store]);
   recordHealthSpy.mockReset().mockResolvedValue(undefined);
@@ -206,6 +210,29 @@ describe("makeIndicatorRoute streaming POST", () => {
     const res = await POST(streamPost({ ip: "1.1.1.1" }));
     const events = await readEvents(res);
     expect(events.map((e) => e.type)).toEqual(["start", "error"]);
+  });
+});
+
+describe("makeIndicatorRoute when the reader leaves mid-lookup", () => {
+  it("still finishes the run and caches the result", async () => {
+    const setCached = vi.fn(async () => {});
+    let settle = () => {};
+    let finish = () => {};
+    const { POST } = makeRoute({
+      setCached,
+      run: (_v, onSettled) =>
+        new Promise((resolve) => {
+          settle = () => onSettled?.({ status: "ok", source: { id: "a" } } as never);
+          finish = () => resolve(RESULT);
+        }),
+    });
+    const reader = (await POST(streamPost({ ip: "1.1.1.1" }))).body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(settle).not.toThrow();
+    finish();
+    await vi.waitFor(() => expect(setCached).toHaveBeenCalledWith("1.1.1.1", RESULT));
+    expect(keys).toEqual(["1.1.1.1"]);
   });
 });
 

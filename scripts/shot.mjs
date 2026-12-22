@@ -1,5 +1,4 @@
 import { chromium } from "playwright";
-import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -38,15 +37,7 @@ async function pageShot(path, file, waitText) {
   console.log(`saved ${file}`);
 }
 
-async function rawShot(path, file) {
-  const resp = await ctx.request.get(`${BASE}${path}`);
-  writeFileSync(`${OUT}/${file}`, await resp.body());
-  console.log(`saved ${file} (${resp.status()})`);
-}
-
 await pageShot("/", "home.png");
-await rawShot("/opengraph-image", "og-home.png");
-await rawShot("/check/8.8.8.8/opengraph-image", "og-check.png");
 await pageShot("/check/8.8.8.8", "result-ip.png", "risk");
 await pageShot("/check/google.com", "result-domain.png", "risk");
 

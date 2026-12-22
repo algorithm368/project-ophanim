@@ -124,7 +124,7 @@ describe("bulkIpInfo", () => {
     vi.mocked(postJson).mockRejectedValue(new Error("boom"));
     expect((await bulkIpInfo(["1.1.1.1"], signal)).size).toBe(0);
     vi.mocked(postJson).mockRejectedValue(new DOMException("t", "TimeoutError"));
-    await expect(bulkIpInfo(["1.1.1.1"], signal)).rejects.toThrow("t");
+    expect((await bulkIpInfo(["1.1.1.1"], signal)).size).toBe(0);
   });
 });
 

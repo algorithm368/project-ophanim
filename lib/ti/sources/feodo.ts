@@ -1,5 +1,6 @@
 import type { SourceFinding, TiSource } from "../types";
 import { errorMessage, getJson, isTimeout } from "../http";
+import { sharedLoader } from "../shared-feed";
 
 interface FeodoEntry {
   ip_address: string;
@@ -23,30 +24,25 @@ interface Cache {
 }
 
 let cache: Cache | null = null;
-let inflight: Promise<Cache> | null = null;
+
+const download = sharedLoader(async (signal): Promise<Cache> => {
+  const { ok, status, data } = await getJson<FeodoEntry[]>(FEED_URL, signal);
+  if (!ok || !Array.isArray(data)) {
+    throw new Error(`feed unavailable (HTTP ${status})`);
+  }
+  // An empty list is accepted here, unlike the other feeds: it is a JSON array
+  // by now, and after a takedown there may be no active C2 to list.
+  const byIp = new Map<string, FeodoEntry>();
+  for (const entry of data) {
+    if (entry.ip_address) byIp.set(entry.ip_address, entry);
+  }
+  cache = { byIp, fetchedAt: Date.now() };
+  return cache;
+});
 
 async function loadFeed(signal: AbortSignal): Promise<Cache> {
   if (cache && Date.now() - cache.fetchedAt < TTL_MS) return cache;
-  if (inflight) return inflight;
-
-  inflight = (async () => {
-    const { ok, status, data } = await getJson<FeodoEntry[]>(FEED_URL, signal);
-    if (!ok || !Array.isArray(data)) {
-      throw new Error(`feed unavailable (HTTP ${status})`);
-    }
-    const byIp = new Map<string, FeodoEntry>();
-    for (const entry of data) {
-      if (entry.ip_address) byIp.set(entry.ip_address, entry);
-    }
-    cache = { byIp, fetchedAt: Date.now() };
-    return cache;
-  })();
-
-  try {
-    return await inflight;
-  } finally {
-    inflight = null;
-  }
+  return download(signal);
 }
 
 /** Map a Feodo blocklist hit to its malicious finding (botnet C2). */

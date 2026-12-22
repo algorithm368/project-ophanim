@@ -30,6 +30,24 @@ describe("parseDomain", () => {
     expect(parseDomain("www.bbc.co.uk")?.registrable).toBe("bbc.co.uk");
   });
 
+  it.each([
+    ["login.evil-bank.com.ar", "evil-bank.com.ar"],
+    ["a.evil.co.il", "evil.co.il"],
+    ["evil.com.co", "evil.com.co"],
+    ["evil.com.ua", "evil.com.ua"],
+    ["a.evil.web.id", "evil.web.id"],
+    ["www.unit.mi.th", "unit.mi.th"],
+    ["www.agency.go.th", "agency.go.th"],
+  ])("does not take the country suffix of %s for the domain", (input, registrable) => {
+    expect(parseDomain(input)?.registrable).toBe(registrable);
+  });
+
+  it("does not read a generic label as a suffix outside country domains", () => {
+    expect(parseDomain("a.co.com")?.registrable).toBe("co.com");
+    expect(parseDomain("www.bit.ly")?.registrable).toBe("bit.ly");
+    expect(parseDomain("com.ar")?.registrable).toBe("com.ar");
+  });
+
   it("reduces a subdomain to its registrable apex", () => {
     expect(parseDomain("mail.corp.google.com")?.registrable).toBe("google.com");
   });

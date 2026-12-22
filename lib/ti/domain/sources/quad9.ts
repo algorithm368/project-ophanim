@@ -11,14 +11,19 @@ export type Outcome = "resolves" | "nxdomain" | "error";
 
 /**
  * Turn the two resolver outcomes into a finding. Blocked = a real domain (the
- * control answers) that Quad9 refuses to resolve. Everything else is clean or
- * inconclusive. Pure: no network.
+ * control answers) that Quad9 refuses to resolve. A resolver that failed to
+ * answer is an error and not a clean vote. Pure: no network.
  */
 export function quad9Verdict(quad9: Outcome, control: Outcome): SourceFinding {
-  if (quad9 === "error" && control === "error") {
+  if (quad9 === "error") {
+    return { status: "error", error: "Quad9 failed to respond; no verdict obtained." };
+  }
+  // Quad9's NXDOMAIN means "blocked" or "does not exist", and only the control
+  // resolver can tell the two apart.
+  if (quad9 === "nxdomain" && control === "error") {
     return {
       status: "error",
-      error: "Both resolvers failed to respond; no verdict obtained.",
+      error: "The control resolver failed to respond; a Quad9 block cannot be confirmed.",
     };
   }
 
@@ -50,7 +55,7 @@ export function quad9Verdict(quad9: Outcome, control: Outcome): SourceFinding {
     status: "ok",
     score: 0,
     summary:
-      "Not on Quad9's blocklist. Resolves cleanly on both protective and control resolvers; no threat-DNS signal.",
+      "Not on Quad9's blocklist. The protective resolver answers for it normally; no threat-DNS signal.",
     details,
   };
 }
