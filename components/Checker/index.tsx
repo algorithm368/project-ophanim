@@ -7,7 +7,6 @@ import type { AnyCheckResult } from "@/lib/ti/types";
 import type { ParsedIP } from "@/lib/ip";
 import {
   detectIOC,
-  refangIOC,
   iocFromPath,
   type IOCType,
   type LookupType,
@@ -31,6 +30,7 @@ import {
   indicatorOf,
   NAV_ABORT,
   prepareCheck,
+  readInput,
   requestErrorMessage,
   researchTargetFor,
   researchTargetOf,
@@ -165,9 +165,9 @@ export default function Checker({
         return;
       }
 
-      const refanged = refangIOC(ioc);
-      const detected = detectIOC(refanged);
-      const canonical = canonicalFor(refanged, detected);
+      const typed = readInput(ioc);
+      const detected = detectIOC(typed);
+      const canonical = canonicalFor(typed, detected);
       setQuery(canonical);
       const lookupType = lookupTypeOf(detected);
       if (lookupType) setMode(lookupType);
@@ -227,12 +227,13 @@ export default function Checker({
   }, []);
 
   const trimmed = query.trim();
-  const detected = detectIOC(query);
-  const bulkPreview = bulkTargets(refangIOC(query));
+  const typed = readInput(query);
+  const detected = detectIOC(typed);
+  const bulkPreview = bulkTargets(typed);
   // What we actually look up: the input refanged ("evil[.]com" -> "evil.com")
   // and reduced to its canonical IOC (a pasted URL becomes just its host), so
   // the hint shows the real target when it differs from what was typed.
-  const canonical = canonicalFor(refangIOC(query), detected);
+  const canonical = canonicalFor(typed, detected);
 
   // Live auto-detection: as the user types, switch the active checker to match
   // what they pasted. Detection only fires on a confident match, so partial
@@ -240,7 +241,7 @@ export default function Checker({
   function onQueryChange(value: string) {
     setQuery(value);
     if (error?.kind === "input") setError(null);
-    const detected = lookupTypeOf(detectIOC(value));
+    const detected = lookupTypeOf(detectIOC(readInput(value)));
     if (detected && detected !== mode) setMode(detected);
   }
 
@@ -280,7 +281,7 @@ export default function Checker({
   async function runCheck(target: string, opts?: { refresh?: boolean }) {
     // Refang first so defanged input ("evil[.]com", "hxxp://bad[.]site") still
     // resolves and the server receives a clean, checkable indicator.
-    const value = refangIOC(target);
+    const value = readInput(target);
     if (!value || loading) return;
 
     const bulk = bulkTargets(value);

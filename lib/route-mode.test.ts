@@ -83,6 +83,9 @@ describe("passiveHref", () => {
   it("carries a url across as its host", () => {
     expect(passiveHref("https://evil.test/login?x=1")).toBe("/check/evil.test");
     expect(passiveHref("http://1.2.3.4/a")).toBe("/check/1.2.3.4");
+    expect(passiveHref("http://[2606:4700:4700::1111]/a")).toBe(
+      "/check/2606%3A4700%3A4700%3A%3A1111",
+    );
   });
 
   it("leaves input it cannot read alone", () => {

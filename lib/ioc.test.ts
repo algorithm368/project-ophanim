@@ -12,6 +12,13 @@ describe("refangIOC", () => {
     ["evil\\.com", "evil.com"],
     ["google.com", "google.com"],
     ["  1.1.1.1  ", "1.1.1.1"],
+    // What a paste drags along: quotes, code ticks, mail brackets, a list comma.
+    ['"evil[.]com"', "evil.com"],
+    ["`1.1.1.1`", "1.1.1.1"],
+    ["<https://bad.site/a>", "https://bad.site/a"],
+    ["“evil.com”,", "evil.com"],
+    ["evil.com; ", "evil.com"],
+    ['" "', ""],
   ])("refangs %s -> %s", (input, expected) => {
     expect(refangIOC(input)).toBe(expected);
   });
@@ -76,6 +83,10 @@ describe("extractIps", () => {
   it("drops private, reserved, and non-IP tokens", () => {
     const ips = extractIps("10.0.0.1 192.168.1.1 ::1 google.com hello 1.1.1.1");
     expect(ips.map((p) => p.ip)).toEqual(["1.1.1.1"]);
+  });
+
+  it("reads an address out of a host:port token", () => {
+    expect(extractIps("1.1.1.1:443 8.8.8.8:53").map((p) => p.ip)).toEqual(["1.1.1.1", "8.8.8.8"]);
   });
 
   it("refangs defanged tokens", () => {

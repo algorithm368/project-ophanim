@@ -7,7 +7,7 @@ import type {
 
 // Bound the deep-context arrays so a noisy provider (crt.sh can return thousands
 // of certs for a popular apex) can't bloat the cached/streamed payload.
-const MAX_CERTS = 60;
+export const MAX_CERTS = 60;
 const MAX_SUBDOMAINS = 250;
 const MAX_PDNS = 150;
 

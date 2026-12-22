@@ -10,7 +10,14 @@
 import { parseIP, type ParsedIP } from "@/lib/ip";
 import { parseDomain } from "@/lib/domain";
 import { parseHash } from "@/lib/hash";
-import { detectIOC, extractIps, type IOCType, type LookupType } from "@/lib/ioc";
+import {
+  detectIOC,
+  extractIps,
+  refangIOC,
+  withoutPort,
+  type IOCType,
+  type LookupType,
+} from "@/lib/ioc";
 import { readNdjson } from "@/lib/ndjson";
 import { ENDPOINTS } from "@/lib/ti/endpoints";
 import { modeHref } from "@/lib/route-mode";
@@ -35,6 +42,12 @@ export const STREAM_INACTIVITY_MS = 30_000;
 /** abort() reason used when a history navigation cancels an in-flight lookup, so
  *  runCheck's catch can tell a deliberate Back/Forward from a real failure. */
 export const NAV_ABORT = "nav-abort";
+
+/** What was typed, as passive mode reads it: undefanged, and an address without
+ *  the port a connection log puts behind it. */
+export function readInput(raw: string): string {
+  return withoutPort(refangIOC(raw));
+}
 
 /** Validate input before hitting the network, returning a friendly error or null. */
 export function validateInput(value: string, mode: LookupType): string | null {

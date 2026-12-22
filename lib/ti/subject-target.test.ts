@@ -22,6 +22,14 @@ describe("subjectTargetFor", () => {
     });
   });
 
+  it("reads an IPv6 url as an address, not a name", () => {
+    expect(subjectTargetFor("http://[2606:4700:4700::1111]/", "url")).toEqual({
+      subjectKind: "ip",
+      subject: "2606:4700:4700::1111",
+      context: undefined,
+    });
+  });
+
   it("keeps the query in the scanned context", () => {
     expect(subjectTargetFor("https://evil.test/a?b=1", "url")).toEqual({
       subjectKind: "domain",

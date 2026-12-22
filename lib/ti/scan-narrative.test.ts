@@ -166,7 +166,15 @@ describe("buildScanNarrative", () => {
     const text = buildScanNarrative(
       merged({ detail: detail({ httpStatus: "200", finalUrl: "https://login-ms.xyz/" }) }),
     ).join(" ");
-    expect(text).toMatch(/neither/i);
+    expect(text).toContain("Neither scanner flagged it, which is an absence of evidence");
+  });
+
+  it("does not say neither when only one scanner ran", () => {
+    const text = buildScanNarrative(
+      merged({ engines: ["urlscan"], detail: detail({ httpStatus: "200" }) }),
+    ).join(" ");
+    expect(text).toContain("The scanner that ran did not flag it, which is an absence of evidence");
+    expect(text).not.toMatch(/neither/i);
   });
 
   it("names only the engines that flagged it when the verdict split", () => {

@@ -10,15 +10,34 @@ export type IOCType = "ip" | "domain" | "hash" | "url";
  *  which the domain and IP lookups already answer. */
 export type LookupType = Exclude<IOCType, "url">;
 
+const OPENING = new Set("\"'`<“‘ ");
+const CLOSING = new Set("\"'`>”’,; ");
+
+/** Drop what a paste drags along around an indicator: quotes, code ticks, the
+ *  angle brackets of a mail client, and the comma or semicolon of a list. */
+function unwrap(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && OPENING.has(value[start])) start++;
+  while (end > start && CLOSING.has(value[end - 1])) end--;
+  return value.slice(start, end);
+}
+
+/** `1.2.3.4:8080` as the address alone. Only for reading a reputation, which
+ *  belongs to the address: a scan of it would visit a different service. */
+export function withoutPort(value: string): string {
+  return value.replace(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/, "$1");
+}
+
 /**
  * Undo the common "defang" conventions analysts use so an IOC isn't clickable
  * when shared in tickets, chat, or email: e.g. `evil[.]com`, `185.220.101[.]1`,
  * `hxxps://bad[.]site`, `mail[at]evil[dot]com`. We refang pasted input back to
- * its real form so it still resolves to a checkable indicator. A clean value
- * passes through untouched.
+ * its real form so it still resolves to a checkable indicator, without the
+ * quotes or list punctuation around it. A clean value passes through untouched.
  */
 export function refangIOC(input: string): string {
-  const value = input.trim();
+  const value = unwrap(input.trim());
   if (!value) return value;
   return value
     // hxxp / hXXps -> http / https (the trailing "s" is preserved).
@@ -86,7 +105,7 @@ export function extractIps(input: string, cap = 100): ParsedIP[] {
   const seen = new Set<string>();
   for (const token of input.split(/[\s,;]+/)) {
     if (!token) continue;
-    const parsed = parseIP(refangIOC(token));
+    const parsed = parseIP(withoutPort(refangIOC(token)));
     if (!parsed || parsed.isPrivate || parsed.isReserved) continue;
     if (seen.has(parsed.ip)) continue;
     seen.add(parsed.ip);

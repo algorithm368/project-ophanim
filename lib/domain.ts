@@ -67,8 +67,9 @@ export function parseDomain(input: string): ParsedDomain | null {
   let value = input.trim().toLowerCase();
   if (!value) return null;
 
-  // Pull the hostname out of anything URL-shaped.
-  if (value.includes("/") || value.includes("://") || value.includes("@")) {
+  // Pull the hostname out of anything URL-shaped. A name in its own script goes
+  // the same way, because the URL parser is what turns it into punycode.
+  if (/[/@]|\P{ASCII}/u.test(value)) {
     try {
       const withScheme = value.includes("://") ? value : `http://${value}`;
       value = new URL(withScheme).hostname;

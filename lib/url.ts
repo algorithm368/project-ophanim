@@ -1,5 +1,11 @@
 import { parseIP } from "@/lib/ip";
 
+/** An IPv6 host as the bare address. The URL parser reports it in brackets,
+ *  which belong to the authority: no IP parser or lookup takes them. */
+function bareHost(hostname: string): string {
+  return hostname.startsWith("[") ? hostname.slice(1, -1) : hostname;
+}
+
 /**
  * Extract the lowercased hostname from a URL string, or undefined when it can't
  * be parsed (no scheme, empty, garbage). Used to turn distribution URLs into a
@@ -7,8 +13,7 @@ import { parseIP } from "@/lib/ip";
  */
 export function hostFromUrl(url: string): string | undefined {
   try {
-    const host = new URL(url).hostname.toLowerCase();
-    return host || undefined;
+    return bareHost(new URL(url).hostname.toLowerCase()) || undefined;
   } catch {
     return undefined;
   }
@@ -23,7 +28,7 @@ export interface ParsedUrl {
   /** scheme://host[:port]/path[?query], no fragment, no userinfo. Cache key. */
   canonical: string;
   scheme: "http" | "https";
-  /** punycode, lowercase, no trailing root dot */
+  /** punycode, lowercase, no trailing root dot, no brackets around IPv6 */
   host: string;
   /** only set when the port is not the scheme default */
   port?: number;
@@ -81,8 +86,9 @@ export function parseUrl(input: string): ParsedUrl | null {
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
 
   // URL already lowercases and punycodes the hostname; drop the root dot.
-  const host = url.hostname.replace(/\.$/, "");
-  if (!host) return null;
+  const hostname = url.hostname.replace(/\.$/, "");
+  if (!hostname) return null;
+  const host = bareHost(hostname);
 
   let userinfo: string | undefined;
   if (url.username) {
@@ -97,7 +103,7 @@ export function parseUrl(input: string): ParsedUrl | null {
   const path = url.pathname;
   const query = url.search ? url.search.slice(1) : undefined;
 
-  const authority = port ? `${host}:${port}` : host;
+  const authority = port ? `${hostname}:${port}` : hostname;
   const search = query ? `?${query}` : "";
   const canonical = `${url.protocol}//${authority}${path}${search}`;
 

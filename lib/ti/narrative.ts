@@ -1045,11 +1045,9 @@ function scanVerdicts(merged: MergedScan): string[] {
       : "";
     sentences.push(`It was flagged${categories} by ${joinList(flaggedBy(merged, names))}.`);
   } else {
-    const subject =
-      names.length === 1 ? "the scanner that ran" : "scanner";
-    sentences.push(
-      `Neither ${subject} flagged it, which is an absence of evidence rather than a clean bill.`,
-    );
+    const nobody =
+      names.length === 1 ? "The scanner that ran did not flag it" : "Neither scanner flagged it";
+    sentences.push(`${nobody}, which is an absence of evidence rather than a clean bill.`);
   }
 
   for (const disagreement of merged.disagreements) {
