@@ -56,7 +56,10 @@ function downloader(family: 4 | 6) {
   return sharedLoader(async (signal): Promise<Cache> => {
     const { ok, status, text } = await getText(FEEDS[family], signal);
     if (!ok) throw new Error(`feed unavailable (HTTP ${status})`);
-    const fresh: Cache = { blocks: parseDropFeed(text), fetchedAt: Date.now() };
+    const blocks = parseDropFeed(text);
+    // Caching an empty list would answer "not listed" for every IP for 6 hours.
+    if (blocks.length === 0) throw new Error("feed had no entries");
+    const fresh: Cache = { blocks, fetchedAt: Date.now() };
     caches[family] = fresh;
     return fresh;
   });

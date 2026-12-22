@@ -257,10 +257,10 @@ describe("reads and writes", () => {
 
   it("writes with the default one-week TTL", async () => {
     const cache = await loadCache(REST);
-    await cache.setCachedResult("1.1.1.1", { verdict: "clean" } as never);
+    await cache.setCachedResult("1.1.1.1", { verdict: "clean", sources: [] } as never);
     expect(redisSet).toHaveBeenCalledWith(
       "ti:ip:v2:1.1.1.1",
-      { verdict: "clean" },
+      { verdict: "clean", sources: [] },
       { ex: 604_800 },
     );
   });
@@ -268,7 +268,7 @@ describe("reads and writes", () => {
   it("skips the write entirely when the cache is off", async () => {
     const cache = await loadCache();
     await expect(
-      cache.setCachedResult("1.1.1.1", { verdict: "clean" } as never),
+      cache.setCachedResult("1.1.1.1", { verdict: "clean", sources: [] } as never),
     ).resolves.toBeUndefined();
     expect(redisSet).not.toHaveBeenCalled();
   });
@@ -278,18 +278,38 @@ describe("reads and writes", () => {
     const cache = await loadCache(REST);
     redisSet.mockRejectedValue(new Error("quota exceeded"));
     await expect(
-      cache.setCachedResult("1.1.1.1", { verdict: "clean" } as never),
+      cache.setCachedResult("1.1.1.1", { verdict: "clean", sources: [] } as never),
     ).resolves.toBeUndefined();
     expect(errorSpy).toHaveBeenCalled();
   });
 });
 
 describe("TTL", () => {
-  async function ttlUsed(env: Partial<Record<EnvKey, string>>) {
+  async function ttlUsed(env: Partial<Record<EnvKey, string>>, sources: unknown[] = []) {
     const cache = await loadCache({ ...REST, ...env });
-    await cache.setCachedResult("1.1.1.1", {} as never);
+    await cache.setCachedResult("1.1.1.1", { sources } as never);
     return (redisSet.mock.calls[0][2] as { ex: number }).ex;
   }
+
+  const source = (weight: number, status: string) => ({ source: { weight }, status });
+
+  it("keeps a result for an hour when a scoring source failed", async () => {
+    await expect(ttlUsed({}, [source(1, "ok"), source(1, "timeout")])).resolves.toBe(3600);
+  });
+
+  it.each([
+    ["an error", source(1, "error"), 3600],
+    ["a failed context source", source(0, "error"), 604_800],
+    ["a spent quota", source(1, "rate_limited"), 604_800],
+  ])("sets the TTL for %s", async (_name, s, ttl) => {
+    await expect(ttlUsed({}, [s])).resolves.toBe(ttl);
+  });
+
+  it("never keeps a partial result longer than the configured TTL", async () => {
+    await expect(
+      ttlUsed({ TI_CACHE_TTL_SECONDS: "60" }, [source(1, "error")]),
+    ).resolves.toBe(60);
+  });
 
   it("honours TI_CACHE_TTL_SECONDS", async () => {
     await expect(ttlUsed({ TI_CACHE_TTL_SECONDS: "60" })).resolves.toBe(60);
@@ -331,11 +351,11 @@ describe("key namespaces", () => {
 
     await (cache[set] as (key: string, value: unknown) => Promise<void>)(
       "subject",
-      { marker: prefix },
+      { marker: prefix, sources: [] },
     );
     expect(redisSet).toHaveBeenCalledWith(
       prefix + "subject",
-      { marker: prefix },
+      { marker: prefix, sources: [] },
       { ex: 604_800 },
     );
   });

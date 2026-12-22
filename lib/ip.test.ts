@@ -131,6 +131,18 @@ describe("parseIPv6", () => {
   });
 });
 
+describe("parseIPv4 example and test ranges", () => {
+  it.each(["192.0.2.1", "198.51.100.7", "203.0.113.9", "198.18.0.1", "198.19.255.255"])(
+    "marks %s as reserved",
+    (ip) => expect(parseIPv4(ip)?.isReserved).toBe(true),
+  );
+
+  it.each(["192.0.3.1", "198.51.101.7", "203.0.114.9", "198.20.0.1"])(
+    "leaves its neighbour %s alone",
+    (ip) => expect(parseIPv4(ip)?.isReserved).toBe(false),
+  );
+});
+
 describe("parseIP", () => {
   it("dispatches to v4 then v6", () => {
     expect(parseIP("8.8.8.8")?.version).toBe(4);

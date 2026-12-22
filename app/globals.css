@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -187,8 +186,6 @@
     }
 }
 
-/* Named "sweep", not "shimmer": shadcn ships a .shimmer utility of its own for
-   text, and two rules of the same name interleave in ways neither intends. */
 @utility sweep {
     background-color: color-mix(in oklch, var(--foreground) 9%, transparent);
     background-image: linear-gradient(

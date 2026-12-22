@@ -16,7 +16,7 @@ describe("extractTriageRelations", () => {
         {
           iocs: {
             domains: ["evil.example.com", "evil.example.com"],
-            ips: ["203.0.113.5", "45.9.148.0"], // 45.9.148.0 dup of the c2 host
+            ips: ["91.92.240.5", "45.9.148.0"], // 45.9.148.0 dup of the c2 host
           },
         },
       ],
@@ -38,7 +38,7 @@ describe("extractTriageRelations", () => {
         tier: "observed",
       },
       {
-        value: "203.0.113.5",
+        value: "91.92.240.5",
         type: "ip",
         relation: "contacts",
         sources: ["triage"],

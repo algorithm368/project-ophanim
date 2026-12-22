@@ -13,7 +13,7 @@ jobs:
         with:
           # Matches the runtime the Vercel Functions run on (bunVersion in
           # vercel.json), so a lockfile that resolves here resolves there.
-          bun-version: latest
+          bun-version: 1.4.x
       # --frozen-lockfile makes an out-of-date bun.lock a failure rather than a
       # silent resolve. --ignore-scripts keeps package lifecycle scripts from
       # running on install; the only one this repo defines is `prepare`, which
@@ -40,7 +40,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version: 1.4.x
       - run: bun install --frozen-lockfile --ignore-scripts
       # Writes coverage/lcov.info, which sonar-project.properties points at.
       # Runs before the scan because the scanner reads the report as it

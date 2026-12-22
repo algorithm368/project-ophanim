@@ -67,9 +67,8 @@ export function parseCrtsh(
 /** crt.sh certificate-transparency search (no key). Surfaces the cert history
  *  and the subdomains those certs reveal for a domain. crt.sh is slow (~15s is
  *  normal) and intermittently 404s / returns HTML under load, so we give it a
- *  roomy budget, retry once, and treat a non-JSON body as "nothing found"
- *  rather than a hard error (the CertSpotter scored source already covers
- *  certs). The bare query is used deliberately: the exclude=expired /
+ *  roomy budget and retry once. If it still has no JSON answer, that is an error
+ *  and not "nothing found": a domain with no certificates answers `[]`. The bare query is used deliberately: the exclude=expired /
  *  deduplicate filters push work onto crt.sh's database and make it *slower*. */
 export const crtshProvider: ResearchProvider = {
   meta: {
@@ -84,10 +83,12 @@ export const crtshProvider: ResearchProvider = {
     const url = `https://crt.sh/?q=${encodeURIComponent(indicator)}&output=json`;
     try {
       let ok = false;
+      let status = 0;
       let data: unknown = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         const res = await getJson<unknown>(url, signal);
         ok = res.ok;
+        status = res.status;
         data = res.data;
         // ok with parseable JSON, or a definitive empty — stop. Retry only the
         // flaky failures (5xx / 404 / HTML body that parsed to null).
@@ -95,6 +96,9 @@ export const crtshProvider: ResearchProvider = {
         if (res.status >= 400 && res.status < 500 && res.status !== 404) break;
       }
 
+      if (!ok || data === null) {
+        return { status: "error", error: `crt.sh gave no answer (HTTP ${status})` };
+      }
       const parsed = parseCrtsh(data, indicator);
       if (parsed.certs.length === 0) {
         return { status: "empty", summary: "No certificates found" };

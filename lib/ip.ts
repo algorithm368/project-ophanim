@@ -23,7 +23,7 @@ const IPV4_RE =
  * out of the 224-and-above space, so it has to be tested first.
  */
 const SPECIAL_IPV4_RANGES: readonly {
-  covers: (a: number, b: number) => boolean;
+  covers: (a: number, b: number, c: number) => boolean;
   scope: "private" | "reserved";
   note: string;
 }[] = [
@@ -44,6 +44,19 @@ const SPECIAL_IPV4_RANGES: readonly {
     scope: "reserved",
     note: "Carrier-grade NAT (RFC 6598)",
   },
+  {
+    covers: (a, b, c) =>
+      (a === 192 && b === 0 && c === 2) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113),
+    scope: "reserved",
+    note: "Documentation (RFC 5737)",
+  },
+  {
+    covers: (a, b) => a === 198 && (b === 18 || b === 19),
+    scope: "reserved",
+    note: "Benchmarking (RFC 2544)",
+  },
   { covers: (a) => a === 0, scope: "reserved", note: "This network (RFC 1122)" },
   { covers: (a) => a >= 240, scope: "reserved", note: "Reserved (RFC 1112)" },
   { covers: (a) => a >= 224, scope: "reserved", note: "Multicast (RFC 5771)" },
@@ -62,8 +75,8 @@ export function parseIPv4(input: string): ParsedIPv4 | null {
   ];
   if (octets.some((o) => o < 0 || o > 255)) return null;
 
-  const [a, b] = octets;
-  const range = SPECIAL_IPV4_RANGES.find((r) => r.covers(a, b));
+  const [a, b, c] = octets;
+  const range = SPECIAL_IPV4_RANGES.find((r) => r.covers(a, b, c));
 
   return {
     ip: octets.join("."),

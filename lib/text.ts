@@ -3,8 +3,8 @@
  *
  * Almost every summary this app writes is "how many of a thing", and written
  * inline that is a ternary inside a template literal inside whatever built the
- * sentence. Three copies of the same helper had already grown in `narrative.ts`,
- * `ip-dossier.ts` and the scan report; this is that helper, once, so a summary
+ * sentence. Copies of the same helper had already grown in `narrative.ts`
+ * and the scan report; this is that helper, once, so a summary
  * never reads "1 domains" and the pluralisation is not re-derived per source
  * adapter.
  */

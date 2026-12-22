@@ -102,7 +102,7 @@ lib/ti/{registry,domain/registry,hash/registry}.ts   the source lists
 lib/ti/{check,domain/check,hash/check}.ts            per-type orchestrators
 app/api/{check,check-domain,check-hash}/route.ts     indicator routes
 app/api/scan-url/route.ts                active scan: POST submits, GET polls
-app/page.tsx, app/check/[ioc]/           passive: landing + result (+ OG image)
+app/page.tsx, app/check/[ioc]/           passive: landing + result
 app/scan/page.tsx, app/scan/[indicator]/ active: landing + scan page
 lib/route-mode.ts                        which mode a path is in, for the switch
 lib/ndjson.ts                            the NDJSON line reader both lanes use
@@ -144,7 +144,7 @@ accepts what the route would refuse.
   `isEnabled()` on the env var.
 - **HTTP**: use the helpers in `lib/ti/http.ts`, not bare `fetch`, so timeouts
   and errors are uniform.
-- **Tests**: Vitest, files are `lib/**/*.test.ts` (colocated next to source).
+- **Tests**: Vitest, files are `*.test.ts` under `lib/` and `components/` (colocated next to source).
   They are pure/unit (no network) and use the `@/` alias. Run `bun run test`
   before declaring work done. Parsing, scoring, and refang are all covered; add cases
   there when you touch that logic.

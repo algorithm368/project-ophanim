@@ -1,6 +1,7 @@
 import type { SourceFinding, TiSource } from "../types";
 import { errorMessage, getText, isTimeout } from "../http";
 import { sharedLoader } from "../shared-feed";
+import { parseIPv4 } from "@/lib/ip";
 
 const FEED_URL =
   "https://rules.emergingthreats.net/blockrules/compromised-ips.txt";
@@ -13,12 +14,13 @@ interface Cache {
 
 let cache: Cache | null = null;
 
-/** Parse the ET Open compromised-IPs feed into a Set (skips blanks + # comments). */
+/** Parse the ET Open compromised-IPs feed into a Set. Only lines that are an
+ *  address count, so an HTML error page parses to nothing. */
 export function parseCompromisedFeed(text: string): Set<string> {
   const ips = new Set<string>();
   for (const line of text.split("\n")) {
     const v = line.trim();
-    if (v && !v.startsWith("#")) ips.add(v);
+    if (parseIPv4(v)) ips.add(v);
   }
   return ips;
 }
@@ -27,6 +29,8 @@ const download = sharedLoader(async (signal): Promise<Cache> => {
   const { ok, status, text } = await getText(FEED_URL, signal);
   if (!ok) throw new Error(`feed unavailable (HTTP ${status})`);
   const ips = parseCompromisedFeed(text);
+  // Caching an empty list would answer "not listed" for every IP for an hour.
+  if (ips.size === 0) throw new Error("feed had no entries");
   cache = { ips, fetchedAt: Date.now() };
   return cache;
 });

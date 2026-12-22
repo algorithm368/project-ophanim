@@ -76,6 +76,20 @@ describe("etOpenSource.check", () => {
     expect(finding.status).toBe("error");
     expect(finding.error).toContain("503");
   });
+
+  it.each(["", "<html>\n<body>busy</body>\n</html>"])(
+    "does not take an empty or HTML body for an empty list, and asks again",
+    async (text) => {
+      const { etOpenSource, getText: mocked } = await freshSource();
+      mocked.mockResolvedValue({ ok: true, status: 200, data: null, text });
+      expect(await etOpenSource.check("1.2.3.4", signal())).toEqual({
+        status: "error",
+        error: "feed had no entries",
+      });
+      mocked.mockResolvedValue({ ok: true, status: 200, data: null, text: feed });
+      expect((await etOpenSource.check("1.2.3.4", signal())).malicious).toBe(true);
+    },
+  );
 });
 
 describe("etOpenSource edge paths", () => {

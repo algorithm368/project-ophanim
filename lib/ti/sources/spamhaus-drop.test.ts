@@ -189,6 +189,14 @@ describe("spamhausDropSource edge paths", () => {
     );
   });
 
+  it("does not take an empty body for an empty list", async () => {
+    const source = await withGetText(async () => ({ ok: true, status: 200, text: "" }));
+    expect(await source.check("1.19.5.5", signal())).toEqual({
+      status: "error",
+      error: "feed had no entries",
+    });
+  });
+
   it("maps a timeout", async () => {
     const source = await withGetText(async () => {
       throw new DOMException("t", "TimeoutError");

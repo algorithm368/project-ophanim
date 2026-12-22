@@ -54,8 +54,7 @@ import { Typed, useLive } from "./live";
  *    own addends is a category error.
  *  - The page opens with one picture, one name, and one sentence. It used to
  *    open with five named ladders as well, and four of the five turned out to
- *    restate something the rest of the page says better: see `lib/ti/panel.ts`
- *    for which said what, and where each one lives now.
+ *    restate something the rest of the page says better.
  *  - A measured zero and an absent measurement must never look alike. That is
  *    the panel's load-bearing constraint.
  *  - Colour appears on the rail picture and the verdict. Nowhere else.

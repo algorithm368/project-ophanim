@@ -90,15 +90,29 @@ describe("crtshProvider.check", () => {
     expect((await crtshProvider.check("a.example", "domain", signal)).summary).toBe("1 certs");
   });
 
-  it("retries a flaky failure once, then reports nothing found", async () => {
-    vi.mocked(getJson).mockResolvedValueOnce(res(null, 502)).mockResolvedValueOnce(res(null));
+  it("reports nothing found only when crt.sh says so", async () => {
+    vi.mocked(getJson).mockResolvedValue(res([]));
     expect((await crtshProvider.check("a.example", "domain", signal)).status).toBe("empty");
+  });
+
+  it("retries a flaky failure once, then takes the answer", async () => {
+    vi.mocked(getJson).mockResolvedValueOnce(res(null, 502)).mockResolvedValueOnce(res([]));
+    expect((await crtshProvider.check("a.example", "domain", signal)).status).toBe("empty");
+    expect(getJson).toHaveBeenCalledTimes(2);
+  });
+
+  it("is an error, not an empty history, when both tries fail", async () => {
+    vi.mocked(getJson).mockResolvedValueOnce(res(null)).mockResolvedValueOnce(res(null, 502));
+    expect(await crtshProvider.check("a.example", "domain", signal)).toEqual({
+      status: "error",
+      error: "crt.sh gave no answer (HTTP 502)",
+    });
     expect(getJson).toHaveBeenCalledTimes(2);
   });
 
   it("does not retry a definitive client error", async () => {
     vi.mocked(getJson).mockResolvedValue(res(null, 400));
-    expect((await crtshProvider.check("a.example", "domain", signal)).status).toBe("empty");
+    expect((await crtshProvider.check("a.example", "domain", signal)).status).toBe("error");
     expect(getJson).toHaveBeenCalledTimes(1);
   });
 
