@@ -20,6 +20,8 @@ describe("isBlockedCode / isAbusedLegit", () => {
   it("identifies the refused/open-resolver sentinels", () => {
     expect(isBlockedCode("127.0.1.255")).toBe(true);
     expect(isBlockedCode("127.255.255.1")).toBe(true);
+    // A resolver that answers missing names with its own server.
+    expect(isBlockedCode("203.0.113.7")).toBe(true);
     expect(isBlockedCode("127.0.1.4")).toBe(false);
   });
 

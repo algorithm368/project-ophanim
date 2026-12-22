@@ -112,12 +112,12 @@ describe("rpkiSource.check — remaining paths", () => {
 
   it("needs no key", () => expect(rpkiSource.isEnabled()).toBe(true));
 
-  it("reads a failed network-info call as unannounced", async () => {
+  it("reports a failed network-info call as an error, not as unannounced", async () => {
     mockResolveA.mockResolvedValue(["1.2.3.4"]);
     mockGetJson.mockResolvedValue({ ok: false, status: 500, data: null, text: "" });
-    expect((await rpkiSource.check("a.example", signal)).summary).toBe(
-      "1.2.3.4 is not announced in BGP",
-    );
+    const f = await rpkiSource.check("a.example", signal);
+    expect(f.status).toBe("error");
+    expect(f.summary).toBeUndefined();
   });
 
   it("says no ROA is published when the validator returns no status", async () => {

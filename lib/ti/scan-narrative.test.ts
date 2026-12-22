@@ -56,7 +56,7 @@ const FULL = merged({
   capability: capability({
     passwordField: true,
     forms: [
-      { action: "https://collect.ru/gate.php", host: "collect.ru", crossDomain: true },
+      { action: "https://collect.ru/gate.php", host: "collect.ru", crossDomain: true, password: true },
     ],
     downloadLinks: ["https://cdn.evil.test/invoice.exe"],
   }),
@@ -80,6 +80,24 @@ describe("buildScanNarrative", () => {
       merged({ detail: detail({ finalUrl: "https://login-ms.xyz/", httpStatus: "200" }) }),
     ).join(" ");
     expect(text).not.toMatch(/redirect/i);
+  });
+
+  it("does not call a newsletter form the password form", () => {
+    const text = buildScanNarrative(
+      merged({
+        capability: capability({
+          passwordField: true,
+          forms: [
+            { action: "https://site.test/login", host: "site.test", crossDomain: false, password: true },
+            { action: "https://x.list-manage.com/s", host: "x.list-manage.com", crossDomain: true, password: false },
+          ],
+        }),
+      }),
+    ).join(" ");
+    expect(text).not.toContain("Its form posts to");
+    expect(text).toContain(
+      "It also has a form without a password field that posts to x.list-manage.com, a different domain.",
+    );
   });
 
   it("reports a password field as belonging to the page that loaded", () => {

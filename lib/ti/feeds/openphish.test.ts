@@ -46,5 +46,7 @@ describe("loadOpenphishFeed", () => {
     await expect(loadOpenphishFeed(signal())).rejects.toThrow("feed unavailable (HTTP 503)");
     reply("");
     await expect(loadOpenphishFeed(signal())).rejects.toThrow("feed unavailable (HTTP 200)");
+    reply("<html>\n<p>try again later</p>\n</html>");
+    await expect(loadOpenphishFeed(signal())).rejects.toThrow("feed had no entries");
   });
 });

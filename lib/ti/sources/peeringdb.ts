@@ -1,11 +1,6 @@
 import type { SourceFinding, TiSource } from "../types";
 import { errorMessage, getJson, isTimeout } from "../http";
-
-interface NetworkInfoResponse {
-  data?: {
-    asns?: unknown[];
-  };
-}
+import { fetchNetworkInfo } from "./ripestat";
 
 interface PeeringDbNetRecord {
   name?: string;
@@ -27,18 +22,6 @@ function asnToString(entry: unknown): string | undefined {
     if (typeof asn === "string" || typeof asn === "number") return String(asn);
   }
   return undefined;
-}
-
-/** First ASN announcing the prefix that contains this IP (keyless RIPEstat). */
-async function resolveAsn(ip: string, signal: AbortSignal): Promise<string | undefined> {
-  const { ok, data } = await getJson<NetworkInfoResponse>(
-    `https://stat.ripe.net/data/network-info/data.json?resource=${encodeURIComponent(ip)}`,
-    signal,
-  );
-  if (!ok || !data) return undefined;
-  const asns = data.data?.asns;
-  if (!Array.isArray(asns) || asns.length === 0) return undefined;
-  return asnToString(asns[0]);
 }
 
 /** PeeringDB (peeringdb.com): network classification for an IP's ASN. Keyless,
@@ -65,7 +48,7 @@ export const peeringDbSource: TiSource = {
       // Re-resolves the ASN via RIPE rather than reusing the merged geo.asn:
       // the TiSource(ip, signal) signature gives each adapter only the raw
       // indicator, not the orchestrator's already-merged geo context.
-      const asn = await resolveAsn(ip, signal);
+      const asn = asnToString((await fetchNetworkInfo(ip, signal))?.asns?.[0]);
       if (!asn) return { status: "ok", summary: "No ASN to look up" };
 
       const { ok, status, data } = await getJson<PeeringDbNetResponse>(

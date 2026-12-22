@@ -5,7 +5,7 @@ import { count } from "@/lib/text";
 import { hostFromUrl } from "@/lib/url";
 import type { ScanDetail, ScanDownload } from "./detail";
 import type { MergedIndicator } from "./merge";
-import { ago, domainAgeDays, NEW_DOMAIN_DAYS } from "./red-flags";
+import { ago, domainAgeDays, NEW_DOMAIN_DAYS, offSitePasswordHost } from "./red-flags";
 import type { PastScan } from "./types";
 
 /**
@@ -152,7 +152,7 @@ function harvestSignals({ m, now }: Context): string[] {
   const signals: string[] = [];
   const brands = m.detail.verdicts.overall.brands ?? [];
   if (brands.length) signals.push(`imitates ${joinTwo(brands)}`);
-  const host = m.capability.forms.find((f) => f.crossDomain && f.host)?.host;
+  const host = offSitePasswordHost(m);
   if (host) signals.push(`form posts to ${host}`);
   const age = domainAgeDays(m, now);
   if (age !== undefined && age < NEW_DOMAIN_DAYS) {
@@ -217,7 +217,7 @@ const login: Rung = ({ m, now }) => {
   const cap = m.capability;
   if (cap.error || !cap.passwordField) return null;
   const parts = [
-    cap.forms.length > 0
+    cap.forms.some((f) => f.password)
       ? "form posts to the same site"
       : "password field with no form around it",
   ];

@@ -1,6 +1,6 @@
 import type { SourceFinding, TiSource } from "../../types";
 import { errorMessage, isTimeout } from "../../http";
-import { RESOLVERS, answers, dohQuery, resolveA } from "../../dns/doh";
+import { RESOLVERS, answers, dohQuery, orNull, resolveA } from "../../dns/doh";
 import { verifyFcrdns } from "../../dns/fcrdns";
 
 /**
@@ -29,8 +29,12 @@ export const domainFcrdnsSource: TiSource = {
         return { status: "ok", summary: "No resolved IP to verify" };
       }
 
-      const resolve = async (name: string, type: "PTR" | "A" | "AAAA") =>
-        answers(await dohQuery(RESOLVERS.cloudflare, name, type, signal));
+      // The PTR alone is still worth showing when the forward lookup fails, so
+      // only a failed PTR lookup is this source's own error.
+      const resolve = async (name: string, type: "PTR" | "A" | "AAAA") => {
+        const query = dohQuery(RESOLVERS.cloudflare, name, type, signal);
+        return answers(type === "PTR" ? await query : await orNull(query));
+      };
 
       const fcrdns = await verifyFcrdns(ip, resolve);
       if (!fcrdns) {

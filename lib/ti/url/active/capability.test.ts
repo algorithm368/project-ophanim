@@ -31,7 +31,12 @@ describe("analyzeDom", () => {
       PAGE,
     );
     expect(cap.forms).toEqual([
-      { action: "https://collect.ru/gate.php", host: "collect.ru", crossDomain: true },
+      {
+        action: "https://collect.ru/gate.php",
+        host: "collect.ru",
+        crossDomain: true,
+        password: false,
+      },
     ]);
   });
 
@@ -54,6 +59,7 @@ describe("analyzeDom", () => {
       action: "https://secure-login.ms-verify.top/submit",
       host: "secure-login.ms-verify.top",
       crossDomain: false,
+      password: false,
     });
     expect(cap.forms[1].crossDomain).toBe(true);
   });
@@ -71,7 +77,58 @@ describe("analyzeDom", () => {
     expect(cap.forms[0]).toEqual({
       action: "mailto:drop@evil.test",
       crossDomain: false,
+      password: false,
     });
+  });
+
+  it("records which form the password field is in", () => {
+    const cap = analyzeDom(
+      `<form action="/login"><input type="password"></form>
+       <form action="https://x.us1.list-manage.com/subscribe"><input type="email"></form>`,
+      PAGE,
+    );
+    expect(cap.forms.map((f) => [f.host, f.password])).toEqual([
+      ["secure-login.ms-verify.top", true],
+      ["x.us1.list-manage.com", false],
+    ]);
+  });
+
+  it("gives a password field outside any form to no form", () => {
+    const cap = analyzeDom(
+      '<form action="https://a.test/x"></form><input type="password">',
+      PAGE,
+    );
+    expect(cap.passwordField).toBe(true);
+    expect(cap.forms[0].password).toBe(false);
+  });
+
+  // Browsers ignore a form tag inside an open form, so its fields post with the
+  // outer one. A decoy inner form must not hide where the password goes.
+  it("gives a nested form's password field to the outer form", () => {
+    const cap = analyzeDom(
+      '<form action="https://collect.ru/a"><form action="/ok"><input type="password"></form>',
+      PAGE,
+    );
+    expect(cap.forms.find((f) => f.password)?.host).toBe("collect.ru");
+  });
+
+  it("keeps the password mark when two forms share an action", () => {
+    const cap = analyzeDom(
+      '<form action="/a"></form><form action="/a"><input type="password"></form>',
+      PAGE,
+    );
+    expect(cap.forms).toHaveLength(1);
+    expect(cap.forms[0].password).toBe(true);
+  });
+
+  it("does not take a site name or a script for a file that runs", () => {
+    const cap = analyzeDom(
+      `<a href="https://www.trustpilot.com/review/example.com">reviews</a>
+       <a href="https://web.archive.org/web/2026/https://example.app">archive</a>
+       <a href="/docs/app.js">source</a>`,
+      PAGE,
+    );
+    expect(cap.downloadLinks).toEqual([]);
   });
 
   it("collects links to files that execute when opened", () => {
@@ -168,7 +225,7 @@ describe("analyzeDom — edge cases", () => {
 
   it("keeps hrefs that will not resolve against an unparseable page URL", () => {
     const dom = analyzeDom('<form action="x"><a href="">e</a><a href="y.exe">d</a>', "not a url");
-    expect(dom.forms).toEqual([{ action: "x", crossDomain: false }]);
+    expect(dom.forms).toEqual([{ action: "x", crossDomain: false, password: false }]);
     expect(dom.downloadLinks).toEqual([]);
   });
 
@@ -179,6 +236,9 @@ describe("analyzeDom — edge cases", () => {
       "https://site.test/",
     );
     expect(dom.forms).toHaveLength(8);
+    const late = many(10, (i) => `<form action="/f${i}"></form>`);
+    const login = '<form action="/login"><input type="password"></form>';
+    expect(analyzeDom(late + login, "https://site.test/").forms[0].password).toBe(true);
     expect(dom.downloadLinks).toHaveLength(8);
   });
 });

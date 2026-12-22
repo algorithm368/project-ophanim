@@ -12,9 +12,9 @@ describe("blacklistVerdict", () => {
   it("does not move the score when the host is not listed", () => {
     expect(
       blacklistVerdict({ spamhaus_dbl: "not listed", surbl: "not listed" }),
-    ).toEqual({ listed: false, score: 0, categories: [] });
+    ).toEqual({ malicious: false, score: 0, categories: [] });
     expect(blacklistVerdict(undefined)).toEqual({
-      listed: false,
+      malicious: false,
       score: 0,
       categories: [],
     });
@@ -24,10 +24,28 @@ describe("blacklistVerdict", () => {
     expect(
       blacklistVerdict({ spamhaus_dbl: "malware_domain", surbl: "listed" }),
     ).toEqual({
-      listed: true,
+      malicious: true,
       score: 65,
       categories: ["spamhaus:malware_domain", "surbl:listed"],
     });
+  });
+});
+
+describe("blacklistVerdict on a hacked but honest site", () => {
+  // Same reading as spamhaus-dbl.ts, which scores these 45 and not malicious.
+  it("is mild for every abused_ label", () => {
+    for (const label of ["abused_legit_malware", "abused_legit_phishing", "abused_redirector"]) {
+      expect(blacklistVerdict({ spamhaus_dbl: label, surbl: "not listed" })).toEqual({
+        malicious: false,
+        score: 45,
+        categories: [`spamhaus:${label}`],
+      });
+    }
+  });
+
+  it("is hard again when SURBL lists it too", () => {
+    const both = blacklistVerdict({ spamhaus_dbl: "abused_legit_malware", surbl: "listed" });
+    expect(both).toMatchObject({ malicious: true, score: 65 });
   });
 });
 
@@ -103,6 +121,12 @@ describe("urlhausSource.check", () => {
     reply({ query_status: "no_results", blacklists: { surbl: "listed" } });
     const f = await urlhausSource.check("a.example", signal);
     expect(f).toMatchObject({ malicious: true, summary: "On reputable blocklist: surbl:listed" });
+    reply({ query_status: "no_results", blacklists: { spamhaus_dbl: "abused_legit_malware" } });
+    expect(await urlhausSource.check("a.example", signal)).toMatchObject({
+      malicious: false,
+      score: 45,
+      summary: "On reputable blocklist: spamhaus:abused_legit_malware",
+    });
   });
 
   it("maps errors and timeouts", async () => {

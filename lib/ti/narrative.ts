@@ -894,11 +894,25 @@ function scanCapability(merged: MergedScan): string[] {
   }
   if (cap.error) return sentences;
 
-  const crossDomain = cap.forms.filter((f) => f.crossDomain && f.host);
-  if (crossDomain.length > 0) {
-    const hosts = [...new Set(crossDomain.map((f) => f.host as string))];
+  const offSite = (withPassword: boolean) => [
+    ...new Set(
+      cap.forms
+        .filter((f) => f.crossDomain && f.password === withPassword)
+        .flatMap((f) => f.host ?? []),
+    ),
+  ];
+  const credentials = offSite(true);
+  if (credentials.length > 0) {
     sentences.push(
-      `Its form posts to ${joinList(hosts)}, a different domain from the one shown.`,
+      `Its form posts to ${joinList(credentials)}, a different domain from the one shown.`,
+    );
+  }
+  // A newsletter signup or a search box, said apart so it does not read as
+  // where the password goes.
+  const others = offSite(false);
+  if (others.length > 0) {
+    sentences.push(
+      `It also has a form without a password field that posts to ${joinList(others)}, a different domain.`,
     );
   }
 

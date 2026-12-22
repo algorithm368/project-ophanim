@@ -107,16 +107,16 @@ describe("ripestat remaining paths", () => {
     expect(await fetchRpkiStatus("1", "1.0.0.0/24", signal)).toBeNull();
   });
 
-  it("fetchNetworkInfo returns the data block, or undefined on failure", async () => {
+  it("fetchNetworkInfo returns the data block, and throws on a failed lookup", async () => {
     reply({ data: { prefix: "1.0.0.0/24", asns: ["13335"] } });
     expect(await fetchNetworkInfo("1.0.0.1", signal)).toEqual({
       prefix: "1.0.0.0/24",
       asns: ["13335"],
     });
-    reply(null, 500);
-    expect(await fetchNetworkInfo("1.0.0.1", signal)).toBeUndefined();
+    reply(null, 503);
+    await expect(fetchNetworkInfo("1.0.0.1", signal)).rejects.toThrow("RIPEstat HTTP 503");
     reply(null);
-    expect(await fetchNetworkInfo("1.0.0.1", signal)).toBeUndefined();
+    await expect(fetchNetworkInfo("1.0.0.1", signal)).rejects.toThrow("RIPEstat HTTP 200");
   });
 
   it("reads an announced prefix with no ASN list", () => {

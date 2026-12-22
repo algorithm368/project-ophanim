@@ -339,7 +339,7 @@ describe("key namespaces", () => {
     { label: "IP", prefix: "ti:ip:v2:", get: "getCachedResult", set: "setCachedResult" },
     { label: "domain", prefix: "ti:domain:", get: "getCachedDomainResult", set: "setCachedDomainResult" },
     { label: "hash", prefix: "ti:hash:", get: "getCachedHashResult", set: "setCachedHashResult" },
-    { label: "scan batch", prefix: "ti:urlscan:v1:", get: "getCachedScanBatch", set: "setCachedScanBatch" },
+    { label: "scan batch", prefix: "ti:urlscan:v2:", get: "getCachedScanBatch", set: "setCachedScanBatch" },
   ] as const;
 
   it.each(NAMESPACES)("keys $label under $prefix", async ({ prefix, get, set }) => {

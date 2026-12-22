@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dnsSource } from "./dns";
-import { dohQuery, UNFILTERED_RESOLVERS } from "../../dns/doh";
+import { DnsFailure, dohQuery, UNFILTERED_RESOLVERS } from "../../dns/doh";
 
 const UNFILTERED_COUNT = Object.keys(UNFILTERED_RESOLVERS).length;
 
@@ -118,6 +118,34 @@ describe("dnsSource.check — summaries and failures", () => {
     expect((await dnsSource.check("example.com", signal)).summary).toMatch(
       /^DNS zone present but no A\/AAAA/,
     );
+  });
+
+  it("is an error, not an empty zone, when no resolver could answer", async () => {
+    vi.mocked(dohQuery).mockRejectedValue(new DnsFailure("SERVFAIL"));
+    const f = await dnsSource.check("dnssec-failed.example", signal);
+    expect(f.status).toBe("error");
+    expect(f.error).toBe("No resolver could answer for this name");
+  });
+
+  it("keeps the rest of the record when one lookup fails, and says nothing about mail", async () => {
+    vi.mocked(dohQuery).mockImplementation(async (_resolver, _name, type) => {
+      if (type === "A") return { Status: 0, Answer: [{ type: 1, data: "93.184.216.34" }] };
+      if (type === "NS") return { Status: 0, Answer: [{ type: 2, data: "ns1.example.com." }] };
+      throw new DnsFailure("SERVFAIL");
+    });
+    const f = await dnsSource.check("example.com", signal);
+    expect(f.status).toBe("ok");
+    expect(f.domainContext?.nameservers).toEqual(["ns1.example.com"]);
+    expect(f.summary).toBe("Live infrastructure at check time. Apex resolves to 93.184.216.34.");
+  });
+
+  it("reads NXDOMAIN off the other resolver when Cloudflare failed", async () => {
+    vi.mocked(dohQuery).mockImplementation(async (resolver) => {
+      if (String(resolver).includes("cloudflare")) throw new DnsFailure("SERVFAIL");
+      return { Status: 3 };
+    });
+    const f = await dnsSource.check("gone.example", signal);
+    expect(f.domainContext?.nxdomain).toBe(true);
   });
 
   it("maps a failed record query to timeout or error", async () => {

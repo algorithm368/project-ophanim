@@ -14,16 +14,20 @@ export interface DohResponse {
   Answer?: DohAnswer[];
 }
 
-export type RecordType =
-  | "A"
-  | "AAAA"
-  | "MX"
-  | "NS"
-  | "TXT"
-  | "SOA"
-  | "CNAME"
-  | "CAA"
-  | "PTR";
+/** The record types this app asks for, with the number each has on the wire. */
+const TYPE_NUMBERS = {
+  A: 1,
+  NS: 2,
+  CNAME: 5,
+  SOA: 6,
+  PTR: 12,
+  MX: 15,
+  TXT: 16,
+  AAAA: 28,
+  CAA: 257,
+} as const;
+
+export type RecordType = keyof typeof TYPE_NUMBERS;
 
 /** DoH JSON (application/dns-json) resolvers, by id. Both reliably support
  *  GET-with-JSON; Quad9's JSON endpoint is omitted because it is not reachable
@@ -74,56 +78,78 @@ export const UNFILTERED_RESOLVERS: Record<string, string> = {
   "dns.sb": "https://doh.dns.sb/dns-query",
 };
 
-/** Query one resolver. `dnssec: true` sets the DO bit so the AD flag is meaningful. */
+/** The resolver replied, but not with an answer: SERVFAIL, REFUSED, HTTP 5xx. */
+export class DnsFailure extends Error {
+  constructor(reason: string) {
+    super(`DNS lookup failed (${reason})`);
+  }
+}
+
+/** For a record the caller can do without: a DnsFailure becomes null, while a
+ *  timeout or a network error still throws. */
+export async function orNull<T>(query: Promise<T>): Promise<T | null> {
+  try {
+    return await query;
+  } catch (err) {
+    if (err instanceof DnsFailure) return null;
+    throw err;
+  }
+}
+
+const NOERROR = 0;
+const SERVFAIL = 2;
+const NXDOMAIN = 3;
+
+/**
+ * Query one resolver. `dnssec: true` sets the DO bit so the AD flag is meaningful.
+ *
+ * `Answer` comes back holding only records of the type asked for. The wire
+ * answer also carries the CNAME chain of an aliased name and, with the DO bit,
+ * DNSSEC signatures; let through, a CNAME reads as a mail host or an IP.
+ *
+ * NXDOMAIN is an answer. Any other failure throws DnsFailure, because an empty
+ * result would state "no such record" when nobody actually said so.
+ */
 export async function dohQuery(
   resolver: string,
   name: string,
   type: RecordType,
   signal: AbortSignal,
   dnssec = false,
-): Promise<DohResponse | null> {
+): Promise<DohResponse> {
   const url =
     `${resolver}?name=${encodeURIComponent(name)}&type=${type}` +
     (dnssec ? "&do=1" : "");
   // Shared within a search: several sources ask the same resolver the same
   // question, see request-memo.ts.
   return memoized(url, signal, async (s) => {
-    const { data } = await getJson<DohResponse>(url, s, {
+    const { ok, status, data } = await getJson<DohResponse>(url, s, {
       Accept: "application/dns-json",
     });
-    return data;
+    if (!ok || !data) throw new DnsFailure(`HTTP ${status}`);
+    if (data.Status === SERVFAIL) throw new DnsFailure("SERVFAIL");
+    if (data.Status !== NOERROR && data.Status !== NXDOMAIN) {
+      throw new DnsFailure(`status ${data.Status}`);
+    }
+    if (!data.Answer) return data;
+    return { ...data, Answer: data.Answer.filter((a) => a.type === TYPE_NUMBERS[type]) };
   });
 }
 
-// DNSSEC meta records (DS, RRSIG, NSEC, DNSKEY, NSEC3) ride along in the answer
-// set when the DO bit is set (`dnssec: true`). They are signatures/proofs, never
-// answer *values*, so an A query with do=1 would otherwise leak an RRSIG blob
-// into resolvedIps (and break resolver-agreement). Drop them.
-const DNSSEC_META_TYPES = new Set([43, 46, 47, 48, 50]);
-
-/** Flatten answer `data` values, stripping the trailing dot and DNSSEC meta records. */
+/** Flatten answer `data` values, stripping the trailing dot. */
 export function answers(res: DohResponse | null): string[] {
   return (res?.Answer ?? [])
-    .filter((a) => !DNSSEC_META_TYPES.has(a.type ?? 0))
     .map((a) => a.data?.replace(/\.$/, ""))
     .filter((d): d is string => Boolean(d));
 }
-
-const A_RECORD_TYPE = 1;
 
 /** The current A records for `name`, via a single Cloudflare DoH lookup.
  *  Deliberately not the multi-resolver consensus dnsSource/dnsGeoSource run:
  *  for a source that just needs *an* IP currently serving the name to probe
  *  (a TLS handshake, an FCrDNS check, an RPKI lookup), one fast lookup is
- *  enough and voting across resolvers would only add latency for no benefit.
- *
- *  A CNAME'd name's answer set carries the CNAME record(s) alongside the
- *  final A record(s); `answers()` alone would let a CNAME's hostname through
- *  as if it were an IP, so this filters to type 1 before flattening. */
+ *  enough and voting across resolvers would only add latency for no benefit. */
 export async function resolveA(name: string, signal: AbortSignal): Promise<string[]> {
   // DO bit set to match dnsSource's consensus query, so the two share one
-  // request; the type-1 filter below drops the RRSIG it adds.
-  const res = await dohQuery(RESOLVERS.cloudflare, name, "A", signal, true);
-  if (!res?.Answer) return answers(res);
-  return answers({ ...res, Answer: res.Answer.filter((a) => a.type === A_RECORD_TYPE) });
+  // request.
+  return answers(await dohQuery(RESOLVERS.cloudflare, name, "A", signal, true));
 }

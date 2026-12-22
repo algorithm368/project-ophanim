@@ -54,12 +54,23 @@ export function assembleIpResult(
   };
 }
 
+/** Fields that say what DNS answers now. `nameservers` is not one of them: RDAP
+ *  reports those from the registration, which can outlive the zone. */
+const LIVE_DNS_FIELDS = [
+  "resolvedIps", "ipv6", "mx", "cname", "txt", "soa", "caa",
+] as const satisfies (keyof DomainContext)[];
+
 function mergeDomainContext(results: SourceResult[]): DomainContext | undefined {
-  return mergeFields(
+  const merged = mergeFields(
     results
       .filter((r) => r.status === "ok" && r.domainContext)
       .map((r) => r.domainContext as DomainContext),
   );
+  // VirusTotal's last-seen records fill whatever live DNS left empty. For a name
+  // that does not exist that is everything, and the page would say it still
+  // resolves to an address it lost long ago.
+  if (merged?.nxdomain) for (const field of LIVE_DNS_FIELDS) delete merged[field];
+  return merged;
 }
 
 export function assembleDomainResult(

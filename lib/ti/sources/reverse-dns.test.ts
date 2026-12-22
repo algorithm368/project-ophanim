@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reverseDnsSource } from "./reverse-dns";
-import { dohQuery } from "../dns/doh";
+import { DnsFailure, dohQuery } from "../dns/doh";
 
 // Only dohQuery is mocked; answers() stays real so the response shape is
 // exercised too.
@@ -24,7 +24,7 @@ describe("reverseDnsSource", () => {
       seen.push({ name, type });
       if (type === "PTR") return answer(12, "dns.google.");
       if (type === "AAAA") return answer(28, "2001:4860:4860:0:0:0:0:8888");
-      return null;
+      return { Status: 0 };
     });
 
     const f = await reverseDnsSource.check("2001:4860:4860::8888", signal());
@@ -68,7 +68,7 @@ describe("reverseDnsSource", () => {
   });
 
   it("reports no PTR record when the reverse lookup is empty", async () => {
-    vi.mocked(dohQuery).mockResolvedValue(null);
+    vi.mocked(dohQuery).mockResolvedValue({ Status: 0 });
     const f = await reverseDnsSource.check("2001:4860:4860::8888", signal());
     expect(f.status).toBe("ok");
     expect(f.summary).toBe("No PTR record");
@@ -83,6 +83,15 @@ describe("reverseDnsSource", () => {
 });
 
 describe("reverseDnsSource edge paths", () => {
+  it("keeps the PTR when only the forward lookup fails", async () => {
+    vi.mocked(dohQuery).mockImplementation(async (_resolver, _name, type) => {
+      if (type === "PTR") return answer(12, "host.example.");
+      throw new DnsFailure("SERVFAIL");
+    });
+    const f = await reverseDnsSource.check("1.2.3.4", new AbortController().signal);
+    expect(f.details).toEqual({ hostname: "host.example", forwardConfirmed: false });
+  });
+
   it("needs no key", () => expect(reverseDnsSource.isEnabled()).toBe(true));
 
   it("maps a timeout", async () => {

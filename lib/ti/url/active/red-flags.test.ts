@@ -53,7 +53,7 @@ describe("redFlagsFor", () => {
           {
             passwordField: true,
             forms: [
-              { action: "https://evil-cdn.top/x", host: "evil-cdn.top", crossDomain: true },
+              { action: "https://evil-cdn.top/x", host: "evil-cdn.top", crossDomain: true, password: true },
             ],
           },
         ),
@@ -73,7 +73,7 @@ describe("redFlagsFor", () => {
             {
               passwordField: true,
               forms: [
-                { action: "https://evil.test/login", host: "evil.test", crossDomain: false },
+                { action: "https://evil.test/login", host: "evil.test", crossDomain: false, password: true },
               ],
             },
           ),
@@ -90,12 +90,18 @@ describe("redFlagsFor", () => {
             {},
             {
               forms: [
-                { action: "https://cdn.test/x", host: "cdn.test", crossDomain: true },
+                { action: "https://cdn.test/x", host: "cdn.test", crossDomain: true, password: false },
               ],
             },
           ),
         ),
       ).toEqual([]);
+    });
+
+    it("does not flag a newsletter form beside an ordinary login", () => {
+      const login = { action: "https://evil.test/login", host: "evil.test", crossDomain: false, password: true };
+      const news = { action: "https://x.list-manage.com/s", host: "x.list-manage.com", crossDomain: true, password: false };
+      expect(ids(merged({}, { passwordField: true, forms: [login, news] }))).toEqual([]);
     });
   });
 
@@ -211,7 +217,7 @@ describe("redFlagsFor", () => {
             passwordField: true,
             downloadLinks: ["https://x.test/a.exe"],
             forms: [
-              { action: "https://out.test/", host: "out.test", crossDomain: true },
+              { action: "https://out.test/", host: "out.test", crossDomain: true, password: true },
             ],
           },
         ),

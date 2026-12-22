@@ -1,6 +1,7 @@
 import type { SourceFinding, TiSource } from "../types";
 import { errorMessage, getText, isTimeout } from "../http";
 import { sharedLoader } from "../shared-feed";
+import { parseIPv4 } from "../../ip";
 
 const FEED_URL =
   "https://raw.githubusercontent.com/stamparm/ipsum/master/ipsum.txt";
@@ -16,7 +17,7 @@ export function parseIpsum(text: string): Map<string, number> {
     if (!line || line.startsWith("#")) continue;
     const [ip, countRaw] = line.split(/\s+/);
     const count = Number(countRaw);
-    if (ip && Number.isFinite(count)) byIp.set(ip, count);
+    if (Number.isFinite(count) && parseIPv4(ip)) byIp.set(ip, count);
   }
   return byIp;
 }
@@ -44,7 +45,10 @@ let cache: Cache | null = null;
 const download = sharedLoader(async (signal): Promise<Cache> => {
   const { ok, status, text } = await getText(FEED_URL, signal);
   if (!ok || !text) throw new Error(`feed unavailable (HTTP ${status})`);
-  cache = { byIp: parseIpsum(text), fetchedAt: Date.now() };
+  const byIp = parseIpsum(text);
+  // An error page served as 200 would answer "not listed" for every IP.
+  if (byIp.size === 0) throw new Error("feed had no entries");
+  cache = { byIp, fetchedAt: Date.now() };
   return cache;
 });
 

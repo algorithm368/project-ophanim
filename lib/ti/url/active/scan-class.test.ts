@@ -47,8 +47,9 @@ function reading(target: string, detail: Partial<ScanDetail>): MergedScan {
   };
 }
 
-const OFF_SITE = { action: "https://api.evil.top/p", host: "api.evil.top", crossDomain: true };
-const SAME_SITE = { action: "https://site.test/login", host: "site.test", crossDomain: false };
+const OFF_SITE = { action: "https://api.evil.top/p", host: "api.evil.top", crossDomain: true, password: true };
+const SAME_SITE = { action: "https://site.test/login", host: "site.test", crossDomain: false, password: true };
+const NEWSLETTER = { action: "https://x.list-manage.com/s", host: "x.list-manage.com", crossDomain: true, password: false };
 
 describe("classifyScan, the UAT cases", () => {
   it("UAT-01: a password field posting off-site on a young name imitating a brand is a harvest", () => {
@@ -85,6 +86,21 @@ describe("classifyScan, the UAT cases", () => {
     expect(c.kind).toBe("login");
     expect(c.label).toBe("Login page");
     expect(c.caption).toBe("form posts to the same site, domain registered 24 years ago");
+  });
+
+  it("a newsletter form beside a login does not make it a harvest", () => {
+    const c = classifyScan(
+      merged({}, { passwordField: true, forms: [SAME_SITE, NEWSLETTER] }),
+      NOW,
+    );
+    expect(c.kind).toBe("login");
+    expect(c.caption).toBe("form posts to the same site");
+  });
+
+  it("does not credit the password field to a form that does not hold it", () => {
+    const c = classifyScan(merged({}, { passwordField: true, forms: [NEWSLETTER] }), NOW);
+    expect(c.kind).toBe("login");
+    expect(c.caption).toBe("password field with no form around it");
   });
 
   it("UAT-02: a password field built by script, with no form, still reads as a login page", () => {

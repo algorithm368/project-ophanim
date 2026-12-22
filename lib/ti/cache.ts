@@ -26,7 +26,9 @@ const HASH_KEY_PREFIX = "ti:hash:";
 // The active lane keys separately from the passive result on purpose: a scan
 // arrives after the fact and must not rewrite a verdict already cached or
 // already written to the history timeline.
-const SCAN_KEY_PREFIX = "ti:urlscan:v1:";
+// v2: each form records whether the password field is inside it. A v1 entry
+// lacks that, so its off-site password form would read as harmless.
+const SCAN_KEY_PREFIX = "ti:urlscan:v2:";
 // GreyNoise's identification (is this a known scanner, is it Shodan/Censys/
 // etc.) is stable in a way a risk score is not, so it outlives the result
 // cache: the free API's daily quota otherwise means a rate-limited day flips

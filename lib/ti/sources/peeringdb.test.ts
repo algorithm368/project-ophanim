@@ -96,7 +96,6 @@ describe("peeringDbSource edge paths", () => {
 
   it("finds no ASN in unusable RIPE answers", async () => {
     for (const ripe of [
-      ok(null, 500),
       ok({}),
       ok({ data: { asns: [] } }),
       ok({ data: { asns: [{ asn: null }] } }),
@@ -106,6 +105,10 @@ describe("peeringDbSource edge paths", () => {
       vi.restoreAllMocks();
       expect((await run(ripe)).summary).toBe("No ASN to look up");
     }
+  });
+
+  it("reports a failed RIPE lookup as an error, not as a missing ASN", async () => {
+    expect(await run(ok(null, 503))).toEqual({ status: "error", error: "RIPEstat HTTP 503" });
   });
 
   it("reports an unregistered ASN and a failed PeeringDB call", async () => {

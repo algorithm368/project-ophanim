@@ -16,9 +16,14 @@ const CODE_MEANING: Record<string, string> = {
   "127.0.1.106": "abused legit botnet C2",
 };
 
-// 127.0.1.255 (and 127.255.255.x) signal "query refused / open resolver", not a listing.
+// 127.0.1.255 (and 127.255.255.x) signal "query refused / open resolver", not a
+// listing. An answer outside 127.0.0.0/8 came from the resolver, not from DBL.
 export function isBlockedCode(addr: string): boolean {
-  return addr === "127.0.1.255" || addr.startsWith("127.255.255.");
+  return (
+    !addr.startsWith("127.") ||
+    addr === "127.0.1.255" ||
+    addr.startsWith("127.255.255.")
+  );
 }
 
 export function isAbusedLegit(addr: string): boolean {

@@ -46,6 +46,8 @@ const download = sharedLoader(async (signal): Promise<OpenphishFeed> => {
     const parsed = parseUrl(trimmed);
     if (parsed) urls.add(parsed.canonical);
   }
+  // An error page served as 200 would answer "not in the feed" for every host.
+  if (hosts.size === 0) throw new Error("feed had no entries");
   cache = { hosts, urls, fetchedAt: Date.now() };
   return cache;
 });

@@ -73,9 +73,9 @@ export function domainAgeDays(m: MergedIndicator, now: number): number | undefin
   return daysSince(m.detail.domainCreated, now) ?? m.detail.domainAgeDays;
 }
 
-/** Where a password form posts, when that is off the site. */
-function crossDomainFormHost(m: MergedIndicator): string | undefined {
-  return m.capability.forms.find((f) => f.crossDomain && f.host)?.host;
+/** Where the form holding the password posts, when that is off the site. */
+export function offSitePasswordHost(m: MergedIndicator): string | undefined {
+  return m.capability.forms.find((f) => f.password && f.crossDomain && f.host)?.host;
 }
 
 /**
@@ -94,8 +94,8 @@ export function redFlagsFor(m: MergedIndicator, now: number): RedFlag[] {
   const flags: RedFlag[] = [];
   const d = m.detail;
 
-  const postsTo = crossDomainFormHost(m);
-  if (m.capability.passwordField && postsTo) {
+  const postsTo = offSitePasswordHost(m);
+  if (postsTo) {
     flags.push({
       id: "credential-exfil",
       label: `A password field posts to ${postsTo}, a different domain`,

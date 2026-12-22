@@ -227,7 +227,7 @@ describe("mergeScans capability", () => {
         engine: "urlscan",
         detail: detail(),
         capability: cap({
-          forms: [{ action: "https://collect.ru/a", host: "collect.ru", crossDomain: true }],
+          forms: [{ action: "https://collect.ru/a", host: "collect.ru", crossDomain: true, password: false }],
           downloadLinks: ["https://evil.test/x.exe"],
         }),
       }),
@@ -236,8 +236,8 @@ describe("mergeScans capability", () => {
         detail: detail(),
         capability: cap({
           forms: [
-            { action: "https://collect.ru/a", host: "collect.ru", crossDomain: true },
-            { action: "https://evil.test/b", host: "evil.test", crossDomain: true },
+            { action: "https://collect.ru/a", host: "collect.ru", crossDomain: true, password: true },
+            { action: "https://evil.test/b", host: "evil.test", crossDomain: true, password: false },
           ],
           downloadLinks: ["https://evil.test/x.exe"],
         }),
@@ -247,6 +247,8 @@ describe("mergeScans capability", () => {
       "https://collect.ru/a",
       "https://evil.test/b",
     ]);
+    // Only one engine saw the password in it, and that is enough.
+    expect(merged.capability.forms[0].password).toBe(true);
     expect(merged.capability.downloadLinks).toEqual(["https://evil.test/x.exe"]);
   });
 
