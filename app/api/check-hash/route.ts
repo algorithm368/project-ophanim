@@ -6,6 +6,7 @@ import {
   setCachedHashResult,
 } from "@/lib/ti/cache";
 import { makeIndicatorRoute, type Validated } from "@/lib/ti/route-handler";
+import { hashFacts } from "@/lib/ti/facts";
 import { requireSession } from "@/lib/require-session";
 import type { HashCheckResult } from "@/lib/ti/types";
 
@@ -46,6 +47,7 @@ const route = makeIndicatorRoute<string, HashCheckResult>({
   setCached: setCachedHashResult,
   // validateHash only passes digests of a known length.
   run: (hash, onSettled) => checkHash(hash, algoFromLength(hash)!, onSettled),
+  describe: hashFacts,
 });
 
 // The second lock. proxy.ts already refuses anonymous callers; this is what

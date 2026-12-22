@@ -3,6 +3,7 @@ import { checkIp } from "@/lib/ti/check";
 import { sources } from "@/lib/ti/registry";
 import { getCachedResult, setCachedResult } from "@/lib/ti/cache";
 import { makeIndicatorRoute, type Validated } from "@/lib/ti/route-handler";
+import { ipFacts } from "@/lib/ti/facts";
 import { requireSession } from "@/lib/require-session";
 import type { CheckResult } from "@/lib/ti/types";
 
@@ -53,6 +54,7 @@ const route = makeIndicatorRoute<string, CheckResult>({
   getCached: (ip) => getCachedResult(ip),
   setCached: (ip, result) => setCachedResult(ip, result),
   run: (ip, onSettled) => checkIp(ip, onSettled),
+  describe: ipFacts,
 });
 
 // The second lock. proxy.ts already refuses anonymous callers; this is what
