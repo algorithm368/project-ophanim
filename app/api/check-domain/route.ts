@@ -58,9 +58,9 @@ const route = makeIndicatorRoute<string, DomainCheckResult>({
 // The second lock. proxy.ts already refuses anonymous callers; this is what
 // still refuses if the proxy's matcher is ever edited out from under us.
 export async function GET(...args: Parameters<typeof route.GET>) {
-  return (await requireSession()) ?? route.GET(...args);
+  return (await requireSession(args[0])) ?? route.GET(...args);
 }
 
 export async function POST(...args: Parameters<typeof route.POST>) {
-  return (await requireSession()) ?? route.POST(...args);
+  return (await requireSession(args[0])) ?? route.POST(...args);
 }

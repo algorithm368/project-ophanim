@@ -1,3 +1,5 @@
+import { isServiceRequest } from "@/lib/service-token";
+
 /**
  * The API-side half of the gate.
  *
@@ -18,8 +20,19 @@
  * does not resolve under Vitest's node environment. The import is cached after
  * the first call, so this costs one module lookup, not one per request.
  */
-export async function requireSession(): Promise<Response | null> {
+export async function requireSession(
+  request?: Request,
+): Promise<Response | null> {
   if (process.env.NODE_ENV === "development") return null;
+
+  // Only the indicator routes pass their request, and isServiceRequest checks
+  // the path as well, so the token cannot open a route that did not opt in.
+  if (
+    request &&
+    isServiceRequest(new URL(request.url).pathname, request.headers)
+  ) {
+    return null;
+  }
 
   const { auth } = await import("@/auth");
   const session = await auth();
