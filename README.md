@@ -150,6 +150,15 @@ Sign-in is matched against Google's `hd` claim, which only Workspace accounts
 carry, so personal Gmail accounts are refused. With `ALLOWED_GOOGLE_HD` unset,
 everyone is refused rather than everyone admitted.
 
+### Service token
+
+Another server (Themis, which checks a case's indicators while it builds a
+report prompt) has no Google session. Set `SERVICE_API_TOKEN` to a random value
+(`openssl rand -hex 32`) and that server may call `/api/check`,
+`/api/check-domain` and `/api/check-hash` with `Authorization: Bearer <token>`.
+The token opens no other route and no page. Unset, or shorter than 32
+characters, it opens nothing.
+
 If you reach the app through a tunnel or reverse proxy (ngrok, for example)
 rather than on `localhost` or Vercel, also set `AUTH_TRUST_HOST=true`, and add
 that host's `/api/auth/callback/google` to the OAuth client. Without it Auth.js

@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { isAllowedProfile } from "@/lib/auth-domain";
+import { isServiceRequest } from "@/lib/service-token";
 
 /**
  * One provider, one domain, no database.
@@ -32,6 +33,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // everyone, and protect nothing.
     authorized({ request, auth: session }) {
       if (session?.user) return true;
+
+      // Themis's server, on one of the three indicator checks. The route
+      // checks the token again (lib/require-session.ts).
+      if (isServiceRequest(request.nextUrl.pathname, request.headers)) {
+        return true;
+      }
 
       // A caller of /api wants a status it can branch on, not a login page in
       // its JSON parser. Everything else gets the redirect, which carries a

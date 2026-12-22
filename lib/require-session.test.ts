@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `requireSession` imports `@/auth` lazily, and `@/auth` boots Auth.js, which
 // reaches for `next/server` and does not resolve under Vitest. Mocking the
@@ -33,6 +33,35 @@ describe("requireSession", () => {
   it("refuses a session carrying no user", async () => {
     authMock.mockResolvedValue({});
     expect((await requireSession())?.status).toBe(401);
+  });
+});
+
+describe("requireSession with the service token", () => {
+  const TOKEN = "t".repeat(64);
+  const request = (path: string, token: string) =>
+    new Request(`https://ophanim.example${path}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+  beforeEach(() => {
+    authMock.mockReset();
+    authMock.mockResolvedValue(null);
+    vi.stubEnv("SERVICE_API_TOKEN", TOKEN);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("lets the token through on an indicator check", async () => {
+    expect(await requireSession(request("/api/check", TOKEN))).toBeNull();
+  });
+
+  it("refuses a wrong token", async () => {
+    const refusal = await requireSession(request("/api/check", "x".repeat(64)));
+    expect(refusal?.status).toBe(401);
+  });
+
+  it("refuses the token on a route that is not an indicator check", async () => {
+    const refusal = await requireSession(request("/api/research", TOKEN));
+    expect(refusal?.status).toBe(401);
   });
 });
 
