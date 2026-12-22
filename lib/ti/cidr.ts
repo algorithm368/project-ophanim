@@ -31,6 +31,20 @@ export function ipv6ToBigInt(ip: string): bigint | null {
 }
 
 /**
+ * An IPv4 block as its first address and size, or null when it is not one. For
+ * matching many addresses against one long list: parse the list once, and each
+ * check is two number comparisons.
+ */
+export function ipv4Range(cidr: string): { start: number; size: number } | null {
+  const [base, bits] = cidr.split("/");
+  const prefix = Number(bits);
+  const long = ipv4ToLong(base);
+  if (long === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return null;
+  const size = 2 ** (32 - prefix);
+  return { start: Math.floor(long / size) * size, size }; // normalize unaligned base
+}
+
+/**
  * Whether `ip` falls inside `cidr`, for either IP family (e.g. "1.19.0.0/16"
  * or "2001:678:254::/48"). Returns false for malformed CIDRs and for
  * mixed-family comparisons, so an address checked against a feed of the other
@@ -56,13 +70,8 @@ export function cidrContains(cidr: string, ip: string): boolean {
     return (ipValue & mask) === (baseValue & mask);
   }
 
-  if (prefix > 32) return false;
+  const range = ipv4Range(cidr);
   const long = ipv4ToLong(ip);
-  if (long === null) return false;
-  const baseLong = ipv4ToLong(base);
-  if (baseLong === null) return false;
-
-  const size = 2 ** (32 - prefix);
-  const start = Math.floor(baseLong / size) * size; // normalize unaligned base
-  return long >= start && long < start + size;
+  if (range === null || long === null) return false;
+  return long >= range.start && long < range.start + range.size;
 }

@@ -25,6 +25,9 @@ export interface FormTarget {
   /** True only when the target's registrable domain differs from the page's.
    *  A different host under the same site is ordinary architecture. */
   crossDomain: boolean;
+  /** A password input sits inside this form. The page having one somewhere is
+   *  not enough: a login beside a newsletter signup sends nothing off-site. */
+  password: boolean;
 }
 
 /** Nothing found, and nothing wrong. Shared so "empty" is one value. */
@@ -38,15 +41,22 @@ export const EMPTY_CAPABILITY: ScanCapability = {
 const MAX_LISTED = 8;
 
 /** Extensions that execute, install, or unpack to something that does. A link
- *  to one of these is a delivery mechanism, whatever the page says it is. */
+ *  to one of these is a delivery mechanism, whatever the page says it is.
+ *
+ *  `com`, `app` and `js` are left out on purpose. A path ending in one is
+ *  nearly always a site name (/review/example.com) or a source file. */
 const EXECUTABLE = new Set([
-  "exe", "msi", "scr", "bat", "cmd", "com", "pif", "ps1", "vbs", "vbe", "js",
-  "jse", "wsf", "hta", "jar", "apk", "dmg", "pkg", "app", "deb", "rpm", "lnk",
+  "exe", "msi", "scr", "bat", "cmd", "pif", "ps1", "vbs", "vbe",
+  "jse", "wsf", "hta", "jar", "apk", "dmg", "pkg", "deb", "rpm", "lnk",
   "dll", "iso", "img", "zip", "rar", "7z", "cab", "gz",
 ]);
 
 const PASSWORD_INPUT = /<input\b[^>]*\btype\s*=\s*["']?password\b/i;
-const FORM_TAG = /<form\b[^>]*>/gi;
+/** What decides which form a password input belongs to, in document order. */
+const FORM_TOKENS = new RegExp(
+  String.raw`<form\b[^>]*>|</form\b|${PASSWORD_INPUT.source}`,
+  "gi",
+);
 const ANCHOR_HREF = /<a\b[^>]*\bhref\s*=\s*["']([^"']*)["']/gi;
 const ATTR = (name: string) =>
   new RegExp(
@@ -114,28 +124,41 @@ export function analyzeDom(html: string, pageUrl: string): ScanCapability {
   };
 }
 
-/** Where the page's forms post, and whether that leaves the site. */
+/** Where the page's forms post, whether that leaves the site, and which of them
+ *  holds the password. Password forms come first, so the cap never drops one. */
 function formTargets(
   html: string,
   pageUrl: string,
   pageSite: string | undefined,
 ): FormTarget[] {
-  const forms: FormTarget[] = [];
-  const seen = new Set<string>();
-  for (const [tag] of html.matchAll(FORM_TAG)) {
-    if (forms.length >= MAX_LISTED) break;
+  const forms = new Map<string, FormTarget>();
+  let open: FormTarget | undefined;
+  for (const [tag] of html.matchAll(FORM_TOKENS)) {
+    if (tag.startsWith("</")) {
+      open = undefined;
+      continue;
+    }
+    if (/^<input/i.test(tag)) {
+      if (open) open.password = true;
+      continue;
+    }
     const raw = attr(tag, "action");
     // A form with no action posts back to the page it is on.
     const { absolute, host } = resolve(raw ?? pageUrl, pageUrl);
-    if (seen.has(absolute)) continue;
-    seen.add(absolute);
-    forms.push({
+    const form = forms.get(absolute) ?? {
       action: absolute,
       ...(host ? { host } : {}),
       crossDomain: Boolean(host && pageSite && siteOf(host) !== pageSite),
-    });
+      password: false,
+    };
+    forms.set(absolute, form);
+    // A browser ignores a form tag inside an open form, so the outer one keeps
+    // whatever fields follow.
+    open ??= form;
   }
-  return forms;
+  return [...forms.values()]
+    .sort((a, b) => Number(b.password) - Number(a.password))
+    .slice(0, MAX_LISTED);
 }
 
 /** Links whose path ends in something executable. A href that will not parse

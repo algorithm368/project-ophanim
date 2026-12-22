@@ -4,7 +4,6 @@ import { Fragment, memo, useMemo } from "react";
 import { flagFillUrl } from "@/lib/flag";
 import {
     buildIdentity,
-    longestRun,
     markParts,
     type IdentityClaim,
     type MarkPart,
@@ -12,9 +11,9 @@ import {
 } from "@/lib/ti/identity";
 import type { AnyCheckResult } from "@/lib/ti/types";
 import { cn } from "@/lib/utils";
-import { Frame, Tile } from "./frame";
+import { Tile } from "./frame";
 import { Typed, useLive } from "./live";
-import { markFace } from "./mark-face";
+import { markFace, markSize } from "./mark-face";
 
 /**
  * The subject record, as a dex entry, in two tiles of the page's frame.
@@ -221,12 +220,9 @@ function TypedLines({ lines }: Readonly<{ lines: string[] }>) {
  */
 export function Vitals({ vitals }: Readonly<{ vitals: Vital[] }>) {
     const { pending } = useLive();
-    // Barlow Condensed Bold averages a little under half an em per capital,
-    // so half an em per character is the safe width of the longest run. A
-    // slot still waiting has no run yet: its absence wording is not the value
+    // A slot still waiting has no value yet: its absence wording is not the one
     // it is waiting for, and sizing to it shrank every mark on the strip.
-    const run = longestRun(vitals.filter((v) => !(pending && waitsFor(v))));
-    const size = run > 0 ? `min(56px, calc(100cqi / ${run * 0.5}))` : "56px";
+    const size = markSize(vitals.filter((v) => !(pending && waitsFor(v))));
     return (
         <div
             className={cn(
@@ -399,77 +395,4 @@ function Row({
 function RowValue({ claim }: Readonly<{ claim: IdentityClaim }>) {
     const { pending } = useLive();
     return <Typed text={claim.absent && pending ? undefined : claim.value} placeholder="14ch" />;
-}
-
-/**
- * The vitals and the ledger as two tiles' worth of skeleton, so the frame keeps
- * its shape while the result is still arriving.
- */
-export function VitalsSkeleton({
-    span = 9,
-    cells = 4,
-}: Readonly<{ span?: 9 | 12; cells?: 3 | 4 }> = {}) {
-    return (
-        <Tile span={span} className="p-0">
-            <div
-                className={cn(
-                    "grid h-full grid-cols-1 gap-px bg-foreground/12",
-                    cells === 3 ? "md:grid-cols-3" : "md:grid-cols-4",
-                )}
-            >
-                {["w-28", "w-20", "w-32", "w-24"].slice(0, cells).map((w) => (
-                    <div key={w} className="bg-card p-4">
-                        <span className="sweep block h-2 w-14 rounded" />
-                        <span className={cn("sweep mt-2.5 block h-9 rounded", w)} />
-                        <span className="sweep mt-2 block h-2.5 w-24 rounded" />
-                    </div>
-                ))}
-            </div>
-        </Tile>
-    );
-}
-
-export function RecordSkeleton() {
-    return (
-        <Tile span={12} title="Subject record">
-            <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
-                {["w-full", "w-4/5", "w-2/3", "w-3/4", "w-1/2", "w-5/6", "w-3/5", "w-2/3"].map((w, i) => (
-                    // Indexed: two rows share a width, and a width alone as
-                    // the key made React warn on every scan page load.
-                    <div key={`${i}-${w}`} className="py-1.5">
-                        <span className={cn("sweep block h-3 rounded", w)} />
-                    </div>
-                ))}
-            </div>
-        </Tile>
-    );
-}
-
-/**
- * The record in a frame of its own.
- *
- * Only the active-scan page uses this: it shows a subject's identity with no
- * check page around it to be a partition of. On `/check` the two tiles are
- * partitions of the page's own frame, which is why they are the primary exports
- * and this is the wrapper.
- */
-export function IdentityCard({
-    result,
-    streaming,
-}: Readonly<{ result: AnyCheckResult | null; streaming: boolean }>) {
-    return (
-        <Frame>
-            {streaming || !result ? (
-                <>
-                    <VitalsSkeleton span={12} />
-                    <RecordSkeleton />
-                </>
-            ) : (
-                <>
-                    <VitalsTile result={result} span={12} />
-                    <RecordTile result={result} />
-                </>
-            )}
-        </Frame>
-    );
 }

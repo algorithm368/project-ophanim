@@ -67,6 +67,13 @@ describe("parseDomain", () => {
     expect(parseDomain(input)).toBeNull();
   });
 
+  it("reads a name typed in its own script as punycode", () => {
+    expect(parseDomain("München.de")?.domain).toBe("xn--mnchen-3ya.de");
+    expect(parseDomain("münchen.de:8080")?.domain).toBe("xn--mnchen-3ya.de");
+    expect(parseDomain("สวัสดี")).toBeNull();
+    expect(parseDomain("not a näme.de")).toBeNull();
+  });
+
   it("marks reserved special-use names", () => {
     expect(parseDomain("foo.test")?.isReserved).toBe(true);
     expect(parseDomain("service.onion")?.isReserved).toBe(true);

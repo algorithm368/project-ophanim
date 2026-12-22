@@ -54,9 +54,11 @@ export function parseUrlScan(payload: unknown, limit = MAX_ITEMS): UrlScanItem[]
   return items;
 }
 
-/** The URLScan field to match on for each indicator type. */
+/** The URLScan field to match on for each indicator type. An IPv6 address is
+ *  quoted because its colons are query syntax, which urlscan answers with 400. */
 function queryFor(indicator: string, kind: IOCType): string {
-  return kind === "ip" ? `ip:${indicator}` : `domain:${indicator}`;
+  if (kind !== "ip") return `domain:${indicator}`;
+  return indicator.includes(":") ? `ip:"${indicator}"` : `ip:${indicator}`;
 }
 
 /** URLScan.io public submissions search (no key). Surfaces recent scans of the

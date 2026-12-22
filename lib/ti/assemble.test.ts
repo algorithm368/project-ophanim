@@ -4,6 +4,7 @@ import {
   assembleHashResult,
   assembleIpResult,
 } from "./assemble";
+import { buildDomainNarrative } from "./narrative";
 import type { SourceMeta, SourceResult } from "./types";
 
 function meta(id: string, weight: number): SourceMeta {
@@ -107,6 +108,33 @@ describe("assembleDomainResult — NXDOMAIN verdict (P1.2)", () => {
       "t",
     );
     expect(r.verdict).toBe("low");
+  });
+
+  // VirusTotal keeps the last DNS records it saw. They fill gaps, and for a
+  // name that no longer exists every field is a gap.
+  it("drops remembered DNS records when the name does not exist", () => {
+    const old = {
+      resolvedIps: ["6.6.6.6"],
+      ipv6: ["2001:db8::6"],
+      mx: ["mx.old.example"],
+      cname: ["old.example"],
+      txt: ["v=spf1 -all"],
+      soa: "ns.old.example",
+      caa: ['0 issue "ca.example"'],
+      registrar: "Example Registrar",
+      nameservers: ["ns1.example"],
+    };
+    const vt = ok("vt", 1, 0, { domainContext: old });
+    const gone = assembleDomainResult("gone.example", [dns(true), vt], "t");
+    expect(gone.context).toEqual({
+      nxdomain: true,
+      registrar: "Example Registrar",
+      nameservers: ["ns1.example"],
+    });
+    expect(buildDomainNarrative(gone).join(" ")).not.toContain("6.6.6.6");
+    // A live name still takes them.
+    const live = assembleDomainResult("live.example", [dns(false), vt], "t");
+    expect(live.context?.resolvedIps).toEqual(["6.6.6.6"]);
   });
 
   it("still rates a resolving quiet domain clean", () => {

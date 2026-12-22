@@ -94,6 +94,14 @@ describe("ipsumSource.check", () => {
     expect(mocked).toHaveBeenCalledTimes(1);
   });
 
+  it("is an error, not a clean answer, when the feed is an HTML page", async () => {
+    const page = "<html>\nerror 503\n<p>try again</p>";
+    vi.mocked(getText).mockResolvedValue({ ok: true, status: 200, data: null, text: page });
+    const { ipsumSource } = await freshSource();
+    const finding = await ipsumSource.check("9.9.9.9", signal());
+    expect(finding).toEqual({ status: "error", error: "feed had no entries" });
+  });
+
   it("returns an error finding rather than throwing when the feed is down", async () => {
     vi.mocked(getText).mockResolvedValue({ ok: false, status: 503, data: null, text: "" });
     const { ipsumSource } = await freshSource();

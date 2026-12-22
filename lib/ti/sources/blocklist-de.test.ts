@@ -15,9 +15,13 @@ describe("parseBlocklistDe", () => {
     });
   });
 
-  it("defaults missing counts to 0", () => {
-    expect(parseBlocklistDe("")).toEqual({ attacks: 0, reports: 0 });
-    expect(parseBlocklistDe("reports: 9")).toEqual({ attacks: 0, reports: 9 });
+  it("is null when the body holds no attack count", () => {
+    expect(parseBlocklistDe("")).toBeNull();
+    expect(parseBlocklistDe("<html>try again later</html>")).toBeNull();
+  });
+
+  it("defaults a missing report count to 0", () => {
+    expect(parseBlocklistDe("attacks: 2")).toEqual({ attacks: 2, reports: 0 });
   });
 });
 
@@ -54,6 +58,14 @@ describe("blocklistDeSource.check", () => {
     const f = await blocklistDeSource.check("1.2.3.4", signal);
     expect(f.malicious).toBe(false);
     expect(f.summary).toBe("No recent attacks reported");
+  });
+
+  it("is an error, not a clean answer, when the reply is an HTML page", async () => {
+    reply(true, "<html>try again later</html>");
+    expect(await blocklistDeSource.check("1.2.3.4", signal)).toEqual({
+      status: "error",
+      error: "Unexpected reply",
+    });
   });
 
   it("surfaces HTTP failures, timeouts and errors", async () => {

@@ -36,17 +36,24 @@ export function urlhausVerdict(
  * or "not listed"; `surbl` is "listed" / "not listed". A listing on either is a
  * reputable-blocklist confirmation — the one URLhaus signal that moves the score
  * on its own (independent of whether any malware URLs are currently catalogued).
+ *
+ * The `abused_*` labels are Spamhaus saying the site is honest and was hacked, so
+ * alone they score what spamhaus-dbl.ts gives the same listing, and never a hard
+ * malicious.
  */
 export function blacklistVerdict(
   blacklists: Record<string, string> | undefined,
-): { listed: boolean; score: number; categories: string[] } {
+): { malicious: boolean; score: number; categories: string[] } {
   const categories: string[] = [];
   const dbl = blacklists?.spamhaus_dbl;
   const surbl = blacklists?.surbl;
-  if (dbl && dbl !== "not listed") categories.push(`spamhaus:${dbl}`);
-  if (surbl && surbl !== "not listed") categories.push(`surbl:${surbl}`);
-  const listed = categories.length > 0;
-  return { listed, score: listed ? 65 : 0, categories };
+  const onDbl = Boolean(dbl && dbl !== "not listed");
+  const onSurbl = Boolean(surbl && surbl !== "not listed");
+  if (onDbl) categories.push(`spamhaus:${dbl}`);
+  if (onSurbl) categories.push(`surbl:${surbl}`);
+  const malicious = onSurbl || (onDbl && !dbl?.startsWith("abused_"));
+  if (malicious) return { malicious, score: 65, categories };
+  return { malicious, score: onDbl ? 45 : 0, categories };
 }
 
 /** URLhaus (abuse.ch) - malicious URLs hosted on a domain (shared abuse.ch key). */
@@ -78,10 +85,10 @@ export const urlhausSource: TiSource = {
       if (data?.query_status === "no_results") {
         // No catalogued URLs, but the host can still be on a reputable
         // blocklist — that listing alone is a verdict-moving signal.
-        if (blacklist.listed) {
+        if (blacklist.categories.length > 0) {
           return {
             status: "ok",
-            malicious: true,
+            malicious: blacklist.malicious,
             score: blacklist.score,
             categories: blacklist.categories,
             summary: `On reputable blocklist: ${blacklist.categories.join(", ")}`,
@@ -111,10 +118,10 @@ export const urlhausSource: TiSource = {
       const url = urlhausVerdict(online, total);
       // Reputable-blocklist membership floors the score and the malicious call.
       const score = Math.max(url.score, blacklist.score);
-      const malicious = url.malicious || blacklist.listed;
+      const malicious = url.malicious || blacklist.malicious;
 
       const onlinePart = online > 0 ? `, ${online} online` : "";
-      const listedPart = blacklist.listed
+      const listedPart = blacklist.categories.length > 0
         ? `; ${blacklist.categories.join(", ")}`
         : "";
 

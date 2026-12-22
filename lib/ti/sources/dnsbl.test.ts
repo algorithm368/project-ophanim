@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dnsblScore, dnsblSource, isBlockedCode } from "./dnsbl";
 
 describe("isBlockedCode", () => {
+  it("takes nothing outside 127.0.0.0/8 for a list's answer", () => {
+    expect(isBlockedCode("203.0.113.7")).toBe(true);
+  });
+
   it("recognizes the 127.255.255.x rate-limit sentinel", () => {
     expect(isBlockedCode("127.255.255.254")).toBe(true);
     expect(isBlockedCode("127.0.0.2")).toBe(false);
@@ -55,6 +59,32 @@ describe("dnsblSource.check", () => {
       blocked: ["Barracuda"],
       errored: ["DroneBL"],
     });
+  });
+
+  it("does not count Spamhaus's home-address codes as a listing", async () => {
+    zoneAnswers.set("zen.spamhaus.org", ["127.0.0.10", "127.0.0.11"]);
+    const f = await dnsblSource.check("171.96.10.20", new AbortController().signal);
+    expect(f.score).toBe(0);
+    expect(f.summary).toBe("Not listed on 6 blocklist(s)");
+    // The policy code beside a real one leaves the real one standing.
+    zoneAnswers.set("zen.spamhaus.org", ["127.0.0.4", "127.0.0.11"]);
+    const listed = await dnsblSource.check("171.96.10.20", new AbortController().signal);
+    expect(listed.details?.listedOn).toEqual(["Spamhaus ZEN (127.0.0.4)"]);
+  });
+
+  // DroneBL uses the same number for a proxy, which is a real listing.
+  it("keeps the same code from another list", async () => {
+    zoneAnswers.set("dnsbl.dronebl.org", ["127.0.0.10"]);
+    const f = await dnsblSource.check("1.2.3.4", new AbortController().signal);
+    expect(f.categories).toEqual(["DroneBL"]);
+  });
+
+  // Some resolvers answer a missing name with their own web server.
+  it("reads an answer outside 127.0.0.0/8 as no answer from the list", async () => {
+    zoneAnswers.set("dnsbl-1.uceprotect.net", ["203.0.113.7"]);
+    const f = await dnsblSource.check("8.8.8.8", new AbortController().signal);
+    expect(f.score).toBe(0);
+    expect(f.details).toMatchObject({ checked: 5, blocked: ["UCEPROTECT-1"] });
   });
 
   it("calls three zones a hard listing", async () => {

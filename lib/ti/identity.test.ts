@@ -27,6 +27,7 @@ import type {
   HashContext,
   SourceResult,
 } from "@/lib/ti/types";
+import { MAX_CERTS } from "@/lib/ti/deep";
 import { src, stats } from "@/lib/ti/subject-record.test";
 
 const NOW = Date.UTC(2026, 8, 13, 12, 0, 0);
@@ -567,6 +568,11 @@ describe("domains", () => {
     const rec = buildIdentity(domain(undefined, { certificates: [{ issuer: "GlobalSign", sans: [] }] }));
     expect(find(rec, "certs")?.value).toBe("GlobalSign");
     expect(find(rec, "ct")?.value).toBe("1");
+  });
+
+  it("says the certificate count is a floor when the list was cut", () => {
+    const certificates = Array.from({ length: MAX_CERTS }, () => ({ issuer: "GlobalSign", sans: [] }));
+    expect(find(buildIdentity(domain(undefined, { certificates })), "ct")?.value).toBe(`${MAX_CERTS}+`);
   });
 
   it("heads every field with its group, each group in one run", () => {

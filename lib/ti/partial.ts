@@ -67,7 +67,7 @@ function isAdverse(s: SourceResult): boolean {
 /** No score at all means the source has no record of this indicator, which is
  *  not the same as having looked and found it clean. Same predicate as
  *  consensusBuckets(), for the same reason. */
-function isNoRecord(s: SourceResult): boolean {
+export function isNoRecord(s: SourceResult): boolean {
   return s.score === undefined && s.malicious !== true;
 }
 

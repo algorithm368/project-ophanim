@@ -51,8 +51,21 @@ const AZURE_JSON = {
   text: "",
 };
 
+/** All four providers answering, which is what a full cache needs. */
+function allProvidersUp() {
+  vi.mocked(getJson).mockImplementation(async (url: string) => {
+    if (url.includes("amazonaws")) return AWS;
+    if (url.includes("download.microsoft.com")) return AZURE_JSON;
+    return GCP;
+  });
+  vi.mocked(getText).mockImplementation(async (url: string) =>
+    url.includes("cloudflare.com") ? CF : AZURE_INDEX,
+  );
+}
+
 describe("cloudPrefixes", () => {
   afterEach(() => {
+    vi.useRealTimers();
     resetCloudPrefixCache();
     vi.mocked(getJson).mockReset();
     vi.mocked(getText).mockReset();
@@ -63,8 +76,8 @@ describe("cloudPrefixes", () => {
       url.includes("amazonaws") ? AWS : GCP,
     );
     vi.mocked(getText).mockResolvedValue(CF);
-    const prefixes = await cloudPrefixes(signal());
-    expect(prefixes.map((p) => p.provider).sort()).toEqual([
+    const { ranges } = await cloudPrefixes(signal());
+    expect(ranges.map((p) => p.provider).sort()).toEqual([
       "Amazon Web Services",
       "Amazon Web Services",
       "Cloudflare",
@@ -73,46 +86,60 @@ describe("cloudPrefixes", () => {
   });
 
   it("also merges Azure once the index page names this week's file", async () => {
-    vi.mocked(getJson).mockImplementation(async (url: string) => {
-      if (url.includes("amazonaws")) return AWS;
-      if (url.includes("download.microsoft.com")) return AZURE_JSON;
-      return GCP;
-    });
-    vi.mocked(getText).mockImplementation(async (url: string) =>
-      url.includes("cloudflare.com") ? CF : AZURE_INDEX,
+    allProvidersUp();
+    const { ranges, complete } = await cloudPrefixes(signal());
+    expect(complete).toBe(true);
+    expect(ranges).toContainEqual(
+      expect.objectContaining({
+        cidr: "20.60.0.0/16",
+        provider: "Microsoft Azure",
+        region: "eastus",
+        service: "AzureStorage",
+      }),
     );
-    const prefixes = await cloudPrefixes(signal());
-    expect(prefixes).toContainEqual({
-      cidr: "20.60.0.0/16",
-      provider: "Microsoft Azure",
-      region: "eastus",
-      service: "AzureStorage",
-    });
   });
 
   it("drops only the provider that failed", async () => {
     // A partial answer is a correct answer about the providers that did reply.
     vi.mocked(getJson).mockRejectedValue(new Error("down"));
     vi.mocked(getText).mockResolvedValue(CF);
-    const prefixes = await cloudPrefixes(signal());
-    expect(prefixes).toEqual([{ cidr: "104.16.0.0/13", provider: "Cloudflare" }]);
+    const { ranges, complete } = await cloudPrefixes(signal());
+    expect(ranges.map((r) => r.cidr)).toEqual(["104.16.0.0/13"]);
+    expect(complete).toBe(false);
   });
 
   it("serves the second lookup from cache without refetching", async () => {
-    vi.mocked(getJson).mockImplementation(async (url: string) =>
-      url.includes("amazonaws") ? AWS : GCP,
-    );
-    vi.mocked(getText).mockResolvedValue(CF);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    allProvidersUp();
     await cloudPrefixes(signal());
     const callsAfterFirst = vi.mocked(getJson).mock.calls.length;
+    vi.setSystemTime(Date.now() + 11 * 60 * 60 * 1000);
     await cloudPrefixes(signal());
     expect(vi.mocked(getJson).mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  // Kept for the full twelve hours, a list without AWS would call every AWS
+  // address uncloudy long after AWS answered again.
+  it("asks again within minutes when a provider was missing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    allProvidersUp();
+    vi.mocked(getText).mockImplementation(async (url: string) =>
+      url.includes("cloudflare.com") ? { ...CF, ok: false, status: 503 } : AZURE_INDEX,
+    );
+    expect((await cloudPrefixes(signal())).complete).toBe(false);
+    const calls = vi.mocked(getJson).mock.calls.length;
+    await cloudPrefixes(signal());
+    expect(vi.mocked(getJson).mock.calls.length).toBe(calls);
+
+    allProvidersUp();
+    vi.setSystemTime(Date.now() + 6 * 60 * 1000);
+    expect((await cloudPrefixes(signal())).complete).toBe(true);
   });
 
   it("does not cache a total outage, so the next lookup retries", async () => {
     vi.mocked(getJson).mockRejectedValue(new Error("down"));
     vi.mocked(getText).mockRejectedValue(new Error("down"));
-    expect(await cloudPrefixes(signal())).toEqual([]);
+    expect((await cloudPrefixes(signal())).ranges).toEqual([]);
     const before = vi.mocked(getText).mock.calls.length;
     await cloudPrefixes(signal());
     expect(vi.mocked(getText).mock.calls.length).toBeGreaterThan(before);
@@ -152,12 +179,18 @@ describe("cloudRangeSource.check", () => {
   });
 
   it("says so plainly when the address is in no published range", async () => {
-    vi.mocked(getJson).mockImplementation(async (url: string) =>
-      url.includes("amazonaws") ? AWS : GCP,
-    );
-    vi.mocked(getText).mockResolvedValue(CF);
+    allProvidersUp();
     const f = await cloudRangeSource.check("8.8.8.8", signal());
     expect(f.summary).toBe("Not in a published cloud range");
+  });
+
+  it("does not call an address uncloudy off an incomplete list", async () => {
+    allProvidersUp();
+    vi.mocked(getText).mockResolvedValue(CF);
+    const f = await cloudRangeSource.check("8.8.8.8", signal());
+    expect(f).toEqual({ status: "error", error: "Not every provider list could be fetched" });
+    // A hit is still a hit, whoever else is missing.
+    expect((await cloudRangeSource.check("3.5.140.1", signal())).status).toBe("ok");
   });
 
   it("errors rather than claiming an address is uncloudy when no list loaded", async () => {
@@ -211,11 +244,11 @@ describe("cloudPrefixes — Azure's two hops failing", () => {
     vi.mocked(getText).mockImplementation(async (url: string) =>
       url.includes("cloudflare.com") ? CF : { ...AZURE_INDEX, ok: false, status: 503 },
     );
-    expect((await cloudPrefixes(signal())).map((p) => p.provider)).toEqual(["Cloudflare"]);
+    expect((await cloudPrefixes(signal())).ranges.map((p) => p.provider)).toEqual(["Cloudflare"]);
     resetCloudPrefixCache();
     vi.mocked(getText).mockImplementation(async (url: string) =>
       url.includes("cloudflare.com") ? CF : AZURE_INDEX,
     );
-    expect((await cloudPrefixes(signal())).map((p) => p.provider)).toEqual(["Cloudflare"]);
+    expect((await cloudPrefixes(signal())).ranges.map((p) => p.provider)).toEqual(["Cloudflare"]);
   });
 });

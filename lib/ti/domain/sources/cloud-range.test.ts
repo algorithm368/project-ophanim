@@ -27,6 +27,21 @@ const AWS = {
 const EMPTY_JSON = { ok: true, status: 200, data: {}, text: "" };
 const CF_LIST = { ok: true, status: 200, data: null, text: "104.16.0.0/13\n" };
 
+/** Every provider answering, with blocks the test addresses are not in. */
+function allProvidersUp() {
+  vi.mocked(getJson).mockImplementation(async (url: string) => {
+    if (url.includes("amazonaws")) return AWS;
+    const data = url.includes("download.microsoft.com")
+      ? { values: [{ properties: { addressPrefixes: ["20.60.0.0/16"] } }] }
+      : { prefixes: [{ ipv4Prefix: "34.1.208.0/20" }] };
+    return { ok: true, status: 200, data, text: "" };
+  });
+  const link = "https://download.microsoft.com/download/x/ServiceTags_Public_20260901.json";
+  vi.mocked(getText).mockImplementation(async (url: string) =>
+    url.includes("cloudflare.com") ? CF_LIST : { ...CF_LIST, text: `<a href="${link}">` },
+  );
+}
+
 function aRecord(...ips: string[]) {
   return { Status: 0, Answer: ips.map((ip) => ({ type: 1, name: "x", TTL: 60, data: ip })) };
 }
@@ -67,9 +82,18 @@ describe("domain cloudRangeSource.check", () => {
     });
   });
 
-  it("says so plainly when the domain resolves outside every published range", async () => {
+  it("does not call a domain uncloudy off an incomplete list", async () => {
     vi.mocked(getJson).mockResolvedValue(EMPTY_JSON);
     vi.mocked(getText).mockResolvedValue(CF_LIST);
+    vi.mocked(dohQuery).mockImplementation(dohByType(aRecord("8.8.8.8"), cnameRecord()));
+    expect(await cloudRangeSource.check("example.com", signal())).toEqual({
+      status: "error",
+      error: "Not every provider list could be fetched",
+    });
+  });
+
+  it("says so plainly when the domain resolves outside every published range", async () => {
+    allProvidersUp();
     vi.mocked(dohQuery).mockImplementation(dohByType(aRecord("8.8.8.8"), cnameRecord()));
 
     const f = await cloudRangeSource.check("example.com", signal());

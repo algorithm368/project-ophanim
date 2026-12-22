@@ -38,7 +38,7 @@ export const rpkiSource: TiSource = {
       }
 
       const net = await fetchNetworkInfo(ip, signal);
-      const asn = (net?.asns ?? []).find(Boolean);
+      const asn = net?.asns?.find(Boolean);
       const prefix = net?.prefix;
       if (!asn || !prefix) {
         return { status: "ok", summary: `${ip} is not announced in BGP` };

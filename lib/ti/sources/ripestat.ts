@@ -55,16 +55,18 @@ export async function fetchRpkiStatus(
 }
 
 /** RIPEstat's network-info: the announced prefix + ASN(s) an IP falls under.
- *  Exported for the same reason as fetchRpkiStatus above. */
+ *  Exported for the same reason as fetchRpkiStatus above. Throws when the lookup
+ *  failed, so no caller can read an outage as "not announced in BGP". */
 export async function fetchNetworkInfo(
   ip: string,
   signal: AbortSignal,
-): Promise<NetworkInfoResponse["data"] | undefined> {
-  const { ok, data } = await getJson<NetworkInfoResponse>(
+): Promise<NetworkInfoResponse["data"]> {
+  const { ok, status, data } = await getJson<NetworkInfoResponse>(
     `https://stat.ripe.net/data/network-info/data.json?resource=${ip}`,
     signal,
   );
-  return ok ? data?.data : undefined;
+  if (!ok || !data) throw new Error(`RIPEstat HTTP ${status}`);
+  return data.data;
 }
 
 /** Map RIPEstat network-info into a context finding (announced prefix + ASN). */

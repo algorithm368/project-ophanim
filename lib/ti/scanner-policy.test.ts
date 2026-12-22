@@ -101,6 +101,11 @@ describe("applyScannerPolicy", () => {
     expect(applyScannerPolicy("malicious", [vt, abuse]).capped).toBe(false);
   });
 
+  it("does not let a source without a verdict lift the cap", () => {
+    const silent = src({ id: "kaspersky-opentip", categories: ["malware"] });
+    expect(applyScannerPolicy("malicious", [shodan, vt, silent]).capped).toBe(true);
+  });
+
   it("tolerates a flagging source with no categories at all", () => {
     const bare = src({ id: "ipsum", score: 90 });
     expect(applyScannerPolicy("malicious", [shodan, bare]).capped).toBe(true);

@@ -72,6 +72,12 @@ describe("readScanInput", () => {
     expect(message).toMatch(/passively/);
   });
 
+  // A bare address scans 80 and 443. Dropping the port that was typed would
+  // visit two services nobody asked about.
+  it("refuses an address with a port rather than scanning another one", () => {
+    expect(problem("1.1.1.1:8080")).toContain("1.1.1.1:8080");
+  });
+
   it("refuses what is not an indicator at all", () => {
     expect(problem("not an indicator")).toMatch(/nothing to visit/);
   });

@@ -96,7 +96,6 @@ describe("client resolution", () => {
   // not an error. Nothing is constructed and nothing is logged.
   it("disables the cache when there are no credentials", async () => {
     const cache = await loadCache();
-    expect(cache.cacheEnabled()).toBe(false);
     expect(cache.getRedis()).toBeNull();
     expect(redisCtor).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
@@ -104,7 +103,7 @@ describe("client resolution", () => {
 
   it("builds a client from the UPSTASH_* names", async () => {
     const cache = await loadCache(REST);
-    expect(cache.cacheEnabled()).toBe(true);
+    expect(cache.getRedis()).not.toBeNull();
     expect(redisCtor).toHaveBeenCalledWith({
       url: "https://eu1.upstash.io",
       token: "tok",
@@ -117,7 +116,7 @@ describe("client resolution", () => {
       KV_REST_API_URL: "https://kv.upstash.io",
       KV_REST_API_TOKEN: "kv-tok",
     });
-    expect(cache.cacheEnabled()).toBe(true);
+    expect(cache.getRedis()).not.toBeNull();
     expect(redisCtor).toHaveBeenCalledWith({
       url: "https://kv.upstash.io",
       token: "kv-tok",
@@ -134,7 +133,7 @@ describe("client resolution", () => {
       KV_REST_API_URL: "https://kv.upstash.io",
       KV_REST_API_TOKEN: "kv-tok",
     });
-    expect(cache.cacheEnabled()).toBe(true);
+    expect(cache.getRedis()).not.toBeNull();
     expect(redisCtor).toHaveBeenCalledWith({
       url: "https://kv.upstash.io",
       token: "kv-tok",
@@ -143,7 +142,7 @@ describe("client resolution", () => {
 
   it("treats a URL with no token as no credentials", async () => {
     const cache = await loadCache({ UPSTASH_REDIS_REST_URL: "https://eu1.upstash.io" });
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
     expect(redisCtor).not.toHaveBeenCalled();
   });
 
@@ -155,7 +154,7 @@ describe("client resolution", () => {
       UPSTASH_REDIS_REST_URL: "rediss://default:hunter2@eu1.upstash.io:6379",
       UPSTASH_REDIS_REST_TOKEN: "tok",
     });
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
     expect(redisCtor).not.toHaveBeenCalled();
 
     const logged = errorSpy.mock.calls.flat().join(" ");
@@ -169,7 +168,7 @@ describe("client resolution", () => {
       UPSTASH_REDIS_REST_URL: "http://eu1.upstash.io",
       UPSTASH_REDIS_REST_TOKEN: "tok",
     });
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
   });
 
   it("accepts HTTPS in any case", async () => {
@@ -177,7 +176,7 @@ describe("client resolution", () => {
       UPSTASH_REDIS_REST_URL: "HTTPS://eu1.upstash.io",
       UPSTASH_REDIS_REST_TOKEN: "tok",
     });
-    expect(cache.cacheEnabled()).toBe(true);
+    expect(cache.getRedis()).not.toBeNull();
   });
 
   // A malformed-but-https URL makes the real constructor throw. Degrading to
@@ -188,7 +187,7 @@ describe("client resolution", () => {
     });
     const cache = await loadCache(REST);
 
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
     const logged = errorSpy.mock.calls.flat().join(" ");
     expect(logged).toContain("Invalid URL.");
     expect(logged).not.toContain("Received:");
@@ -199,7 +198,7 @@ describe("client resolution", () => {
       throw "boom";
     });
     const cache = await loadCache(REST);
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
     expect(errorSpy.mock.calls.flat().join(" ")).toContain("boom");
   });
 
@@ -207,19 +206,17 @@ describe("client resolution", () => {
   // per request. `null` has to memoize as firmly as a client does.
   it("resolves the client once and reuses it", async () => {
     const cache = await loadCache(REST);
-    cache.cacheEnabled();
-    cache.getRedis();
     expect(cache.getRedis()).toBe(cache.getRedis());
     expect(redisCtor).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry the lookup once it has resolved to no cache", async () => {
     const cache = await loadCache();
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
     // Credentials arriving later must not revive a resolved-null client.
     process.env.UPSTASH_REDIS_REST_URL = REST.UPSTASH_REDIS_REST_URL;
     process.env.UPSTASH_REDIS_REST_TOKEN = REST.UPSTASH_REDIS_REST_TOKEN;
-    expect(cache.cacheEnabled()).toBe(false);
+    expect(cache.getRedis()).toBeNull();
     expect(redisCtor).not.toHaveBeenCalled();
   });
 });
@@ -339,7 +336,7 @@ describe("key namespaces", () => {
     { label: "IP", prefix: "ti:ip:v2:", get: "getCachedResult", set: "setCachedResult" },
     { label: "domain", prefix: "ti:domain:", get: "getCachedDomainResult", set: "setCachedDomainResult" },
     { label: "hash", prefix: "ti:hash:", get: "getCachedHashResult", set: "setCachedHashResult" },
-    { label: "scan batch", prefix: "ti:urlscan:v1:", get: "getCachedScanBatch", set: "setCachedScanBatch" },
+    { label: "scan batch", prefix: "ti:urlscan:v2:", get: "getCachedScanBatch", set: "setCachedScanBatch" },
   ] as const;
 
   it.each(NAMESPACES)("keys $label under $prefix", async ({ prefix, get, set }) => {

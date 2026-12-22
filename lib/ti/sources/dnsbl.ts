@@ -5,11 +5,20 @@ import { reverseOctets } from "../../ip";
 interface Zone {
   zone: string;
   name: string;
+  /** Answers that describe the address without accusing it. */
+  policyCodes?: string[];
 }
 
 // Public DNSBLs queryable over plain DNS without an account.
 const ZONES: Zone[] = [
-  { zone: "zen.spamhaus.org", name: "Spamhaus ZEN" },
+  // 127.0.0.10 and .11 are Spamhaus's PBL: a home or office address that should
+  // not send mail directly, which is most of the internet's end users. Other
+  // zones use the same numbers for real listings (DroneBL's .10 is a proxy).
+  {
+    zone: "zen.spamhaus.org",
+    name: "Spamhaus ZEN",
+    policyCodes: ["127.0.0.10", "127.0.0.11"],
+  },
   { zone: "bl.spamcop.net", name: "SpamCop" },
   { zone: "b.barracudacentral.org", name: "Barracuda" },
   { zone: "dnsbl.dronebl.org", name: "DroneBL" },
@@ -27,9 +36,11 @@ interface ZoneResult {
 }
 
 // 127.255.255.x is used by several DNSBLs to signal "query blocked / rate limited",
-// not an actual listing of the target IP.
+// not an actual listing of the target IP. An answer outside 127.0.0.0/8 did not
+// come from the list at all: some resolvers answer a missing name with a server
+// of their own, which would otherwise list every address.
 export function isBlockedCode(addr: string): boolean {
-  return addr.startsWith("127.255.255.");
+  return !addr.startsWith("127.") || addr.startsWith("127.255.255.");
 }
 
 // Each independent zone listing adds risk, but a single noisy listing shouldn't
@@ -46,18 +57,15 @@ async function queryZone(
   const resolver = new Resolver({ timeout: timeoutMs, tries: 1 });
   try {
     const addrs = await resolver.resolve4(`${reversed}.${zone.zone}`);
-    if (addrs.length === 0) {
-      return { name: zone.name, zone: zone.zone, state: "clean" };
-    }
-    if (addrs.every(isBlockedCode)) {
+    const answered = addrs.filter((a) => !isBlockedCode(a));
+    if (addrs.length > 0 && answered.length === 0) {
       return { name: zone.name, zone: zone.zone, state: "blocked" };
     }
-    return {
-      name: zone.name,
-      zone: zone.zone,
-      state: "listed",
-      codes: addrs.filter((a) => !isBlockedCode(a)),
-    };
+    const codes = answered.filter((a) => !zone.policyCodes?.includes(a));
+    if (codes.length === 0) {
+      return { name: zone.name, zone: zone.zone, state: "clean" };
+    }
+    return { name: zone.name, zone: zone.zone, state: "listed", codes };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     // Not listed: the hostname simply doesn't exist.

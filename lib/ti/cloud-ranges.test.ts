@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type CloudPrefix,
   extractAzureJsonUrl,
-  inCidr,
-  ipv4ToInt,
+  indexPrefixes,
   matchPrefix,
   parseAws,
   parseAzure,
@@ -11,54 +10,22 @@ import {
   parseGcp,
 } from "@/lib/ti/cloud-ranges";
 
-describe("ipv4ToInt", () => {
-  it("converts a dotted quad", () => {
-    expect(ipv4ToInt("0.0.0.0")).toBe(0);
-    expect(ipv4ToInt("255.255.255.255")).toBe(4294967295);
-    expect(ipv4ToInt("1.2.3.4")).toBe(16909060);
-  });
-
-  it("rejects anything that is not four plain octets", () => {
-    expect(ipv4ToInt("1.2.3")).toBeNull();
-    expect(ipv4ToInt("1.2.3.256")).toBeNull();
-    expect(ipv4ToInt("1.2.3.4.5")).toBeNull();
-    expect(ipv4ToInt("1.2.3.0x4")).toBeNull();
-    expect(ipv4ToInt("2001:db8::1")).toBeNull();
-  });
-});
-
-describe("inCidr", () => {
-  it("matches inside and rejects outside", () => {
-    expect(inCidr("71.6.146.185", "71.6.128.0/17")).toBe(true);
-    expect(inCidr("71.6.127.255", "71.6.128.0/17")).toBe(false);
-  });
-
-  it("handles the /32 and /0 edges", () => {
-    // A /0 mask would shift by 32, which is a no-op in JS rather than a wipe.
-    expect(inCidr("3.4.12.4", "3.4.12.4/32")).toBe(true);
-    expect(inCidr("3.4.12.5", "3.4.12.4/32")).toBe(false);
-    expect(inCidr("8.8.8.8", "0.0.0.0/0")).toBe(true);
-  });
-
-  it("matches a high prefix without sign trouble", () => {
-    // The 32-bit mask overflows a signed int without the >>> 0.
-    expect(inCidr("200.0.0.1", "200.0.0.0/8")).toBe(true);
-    expect(inCidr("199.255.255.255", "200.0.0.0/8")).toBe(false);
-  });
-
-  it("rejects a malformed block rather than matching everything", () => {
-    expect(inCidr("1.2.3.4", "1.2.3.4")).toBe(false);
-    expect(inCidr("1.2.3.4", "1.2.3.4/33")).toBe(false);
-    expect(inCidr("1.2.3.4", "not-a-cidr/8")).toBe(false);
-  });
-});
-
 describe("matchPrefix", () => {
-  const prefixes: CloudPrefix[] = [
+  const published: CloudPrefix[] = [
     { cidr: "3.0.0.0/8", provider: "Amazon Web Services" },
     { cidr: "3.4.12.0/24", provider: "Amazon Web Services", region: "eu-west-1", service: "EC2" },
     { cidr: "104.16.0.0/13", provider: "Cloudflare" },
+    { cidr: "not-a-block", provider: "Cloudflare" },
   ];
+  const prefixes = indexPrefixes(published);
+
+  it("leaves out a block that will not parse", () => {
+    expect(prefixes).toHaveLength(3);
+  });
+
+  it("returns nothing for something that is not an IPv4 address", () => {
+    expect(matchPrefix("2001:db8::1", prefixes)).toBeUndefined();
+  });
 
   it("prefers the most specific block", () => {
     // AWS publishes a broad catch-all over the same space as its per-service

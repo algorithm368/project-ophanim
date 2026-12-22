@@ -3,7 +3,6 @@
 import { Check, Copy } from "lucide-react";
 import { useMemo } from "react";
 import { buildSubjectRecord, fileThreat } from "@/lib/ti/subject-record";
-import { longestRun } from "@/lib/ti/identity";
 import { scoreConfidence } from "@/lib/ti/confidence";
 import { subjectParts } from "@/lib/ti/subject-parts";
 import { parseDomain } from "@/lib/domain";
@@ -29,7 +28,7 @@ import {
 } from "@/lib/ti/types";
 import { cn } from "@/lib/utils";
 import { Tile } from "./frame";
-import { markFace } from "./mark-face";
+import { markFace, markSize } from "./mark-face";
 import { useCopied } from "./primitives";
 import { RailMap } from "./rail-map";
 import { Sprite } from "./sprite";
@@ -158,7 +157,7 @@ export function HeroTile({ result }: Readonly<{ result: AnyCheckResult }>) {
                 </p>
                 <p
                     className={cn(markFace.className, "mt-2 leading-[0.82] tracking-[0.005em] uppercase")}
-                    style={{ fontSize: klass ? markSize(klass.short) : PENDING_MARK }}
+                    style={{ fontSize: klass ? markSize([{ value: klass.short }]) : PENDING_MARK }}
                 >
                     <Typed text={klass?.short} placeholder="caret" />
                 </p>
@@ -174,13 +173,6 @@ export function HeroTile({ result }: Readonly<{ result: AnyCheckResult }>) {
 /** The class mark's size while it is still a caret: the size the mark takes
  *  for a short class, which is most of them. */
 const PENDING_MARK = "48px";
-
-/** The class as a mark, sized as the vitals size theirs: as large as the
- *  container allows its longest word, at about half an em per capital. The
- *  scan page's hero sets its class with the same rule. */
-export function markSize(text: string): string {
-    return `min(56px, calc(100cqi / ${longestRun([{ value: text }]) * 0.5}))`;
-}
 
 function classFor(result: AnyCheckResult) {
     if (isHashResult(result)) {
@@ -334,7 +326,7 @@ function PendingEvidence({ sources }: Readonly<{ sources: SourceResult[] }>) {
 function LiveRow({ row }: Readonly<{ row: PanelRow }>) {
     const r = row.result;
     const answered = r !== undefined;
-    const score = r?.status === "ok" ? (r.score ?? 0) : null;
+    const score = r?.status === "ok" ? (r.score ?? null) : null;
     const loud = r?.malicious === true;
     return (
         <div className={ROW}>
@@ -391,11 +383,11 @@ function SettledEvidence({ result }: Readonly<{ result: AnyCheckResult }>) {
     if (rows.length === 0 || !confidence) return null;
 
     // A source that found nothing has already said everything it has to say in
-    // its own zero. Eight rows of "not a known botnet C2, not a Tor relay, not
+    // its own zero, or in the dash of one that gave no score. Eight rows of "not a known botnet C2, not a Tor relay, not
     // observed scanning" is the sound of nothing happening, and spelling each
     // one out costs the same ink as the two rows that decided the verdict.
-    const spoke = rows.filter((r) => r.score !== 0);
-    const silent = rows.filter((r) => r.score === 0);
+    const spoke = rows.filter((r) => !r.quiet);
+    const silent = rows.filter((r) => r.quiet);
     const half = Math.ceil(silent.length / 2);
 
     return (
@@ -426,6 +418,8 @@ type DetectorRow = {
     name: string;
     score: number | null;
     loud: boolean;
+    /** It answered and found nothing, with a zero or without any score. */
+    quiet: boolean;
     /** What the source said, in its own words. The same line the Source
      *  breakdown prints; the number alone is the half nobody can act on. */
     why?: string;
@@ -440,7 +434,7 @@ function keywordsFor(categories: string[] | undefined): string[] {
     return [...new Set((categories ?? []).filter(Boolean))].slice(0, MAX_KEYWORDS);
 }
 
-/** Scoring sources that settled, loudest first. A source that did not answer
+/** Scoring sources that settled, loudest first. A source that gave no score
  *  keeps a hatched track, so a gap in the evidence cannot read as evidence. */
 function detectorRows(sources: SourceResult[]): DetectorRow[] {
     return sources
@@ -448,8 +442,9 @@ function detectorRows(sources: SourceResult[]): DetectorRow[] {
         .map((s) => ({
             id: s.source.id,
             name: s.source.name,
-            score: s.status === "ok" ? (s.score ?? 0) : null,
+            score: s.status === "ok" ? (s.score ?? null) : null,
             loud: s.malicious === true,
+            quiet: s.status === "ok" && !s.malicious && !s.score,
             why: s.status === "ok" ? s.summary : (s.error ?? s.summary),
             keywords: s.status === "ok" ? keywordsFor(s.categories) : [],
         }))
@@ -508,7 +503,8 @@ function DetectorRow({ row }: Readonly<{ row: DetectorRow }>) {
 const ROW =
     "grid grid-cols-[1fr_5.5rem_1.9rem] items-center gap-x-3.5 border-b border-foreground/12 py-1.5 last:border-b-0";
 
-/** A source that found nothing: name and its zero, and no more. */
+/** A source that found nothing: name and its zero, or a dash when it gave no
+ *  score, and no more. */
 function SilentRow({ row }: Readonly<{ row: DetectorRow }>) {
     return (
         <div className={ROW}>
@@ -517,7 +513,7 @@ function SilentRow({ row }: Readonly<{ row: DetectorRow }>) {
             </span>
             <Track row={row} />
             <span className="text-right font-mono text-[11.5px] tabular-nums text-muted-foreground">
-                0
+                {row.score ?? "—"}
             </span>
         </div>
     );
@@ -526,7 +522,7 @@ function SilentRow({ row }: Readonly<{ row: DetectorRow }>) {
 /** The shared 0 to 100 track. Reading down the column of marks shows the
  *  outlier structure directly: on a floor-pinned address one mark sits hard
  *  right and the rest are bunched left, and that gap is the whole story of the
- *  score. A source that did not answer keeps a hatched track, so a gap in the
+ *  score. A source that gave none keeps a hatched track, so a gap in the
  *  evidence cannot read as evidence. */
 function Track({
     row,

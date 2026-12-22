@@ -270,7 +270,7 @@ export function DomSection({
                 <span
                   key={form.action}
                   className={`block font-mono text-[13px] break-all ${
-                    form.crossDomain ? "text-red-600 dark:text-red-400" : ""
+                    form.crossDomain && form.password ? "text-red-600 dark:text-red-400" : ""
                   }`}
                 >
                   {form.action}
@@ -286,7 +286,7 @@ export function DomSection({
       <ScanRow
         label="Off-site forms"
         value={offSite.length ? count(offSite.length, "form") : "none"}
-        tone={offSite.length ? "text-red-600 dark:text-red-400" : undefined}
+        tone={offSite.some((f) => f.password) ? "text-red-600 dark:text-red-400" : undefined}
         hint="A form whose registrable domain differs from the page's. A different host under the same site is ordinary architecture and is not counted."
         engines={domEngines}
       />

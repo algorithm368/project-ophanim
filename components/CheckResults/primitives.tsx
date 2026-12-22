@@ -6,9 +6,8 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { Check, Copy, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 
 /**
  * Lets nested result fields launch a fresh check for a related indicator,
@@ -33,41 +32,6 @@ export function Pivot({ value, label }: Readonly<{ value: string; label?: string
             <span className="truncate">{text}</span>
             <Search className="size-3 shrink-0 opacity-40 transition-opacity group-hover:opacity-100" />
         </button>
-    );
-}
-
-/** Wrapping list of pivotable indicators with an expandable "+N more" overflow. */
-export function PivotList({ values, max = 4 }: Readonly<{ values: string[]; max?: number }>) {
-    // Dedupe so repeated values (e.g. two IPs sharing a PTR) don't collide as
-    // React keys or show as duplicate chips.
-    const unique = [...new Set(values)];
-    const [expanded, setExpanded] = useState(false);
-    const shown = expanded ? unique : unique.slice(0, max);
-    const extra = unique.length - shown.length;
-    return (
-        <div className="flex flex-wrap gap-1.5">
-            {shown.map((v) => (
-                <Pivot key={v} value={v} />
-            ))}
-            {extra > 0 && (
-                <button
-                    type="button"
-                    onClick={() => setExpanded(true)}
-                    className="self-center text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                >
-                    +{extra} more
-                </button>
-            )}
-            {expanded && unique.length > max && (
-                <button
-                    type="button"
-                    onClick={() => setExpanded(false)}
-                    className="self-center text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                >
-                    show less
-                </button>
-            )}
-        </div>
     );
 }
 
@@ -105,63 +69,6 @@ export function useCopied(): [boolean, (value: string) => Promise<void>] {
         }
     }
     return [copied, copy];
-}
-
-/**
- * A button that puts `text` on the clipboard, whether or not the page is
- * showing that text.
- *
- * Separate from `CopyableSummary` because the scan page needs exactly that
- * split: it prints only the judgement, since every fact the full paragraph
- * recites is already a row of its own, but what gets pasted into a ticket has
- * to read without the table beside it. One button either way, so the copied
- * state does not get a second implementation.
- */
-export function CopyButton({
-    text,
-    label = "Copy summary",
-}: Readonly<{ text: string; label?: string }>) {
-    const [copied, copy] = useCopied();
-    return (
-        <div className="-ml-1.5 flex flex-wrap items-center gap-1">
-            <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label={label}
-                className="gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-                onClick={() => copy(text)}
-            >
-                {copied ? (
-                    <>
-                        <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Copied
-                    </>
-                ) : (
-                    <>
-                        <Copy className="size-3.5" />
-                        {label}
-                    </>
-                )}
-            </Button>
-        </div>
-    );
-}
-
-export function CopyableSummary({ text }: Readonly<{ text: string }>) {
-    return (
-        <div className="space-y-1.5">
-            {/* The measure is capped, not the card. Left to the full ~960px of
-                the verdict hero this paragraph ran about 110 characters a line,
-                against the 65-75 that keeps a reader from losing the line on the
-                return sweep. Only the text is bounded; the card, the meter and
-                the meta row still span the full width. */}
-            <p className="max-w-[60ch] font-sans text-[0.95rem] leading-relaxed text-foreground/85">
-                {text}
-            </p>
-            <CopyButton text={text} />
-        </div>
-    );
 }
 
 export function SectionHeading({
@@ -293,4 +200,3 @@ export function RecordRow({
         </tr>
     );
 }
-

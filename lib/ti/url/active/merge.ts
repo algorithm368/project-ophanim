@@ -215,18 +215,16 @@ function mergedCapability(finished: ActiveScan[]): ScanCapability {
     };
   }
 
-  const forms: FormTarget[] = [];
-  const seenForms = new Set<string>();
+  const forms = new Map<string, FormTarget>();
   for (const form of readings.flatMap((r) => r.forms)) {
-    if (seenForms.has(form.action)) continue;
-    seenForms.add(form.action);
-    forms.push(form);
+    const password = form.password || Boolean(forms.get(form.action)?.password);
+    forms.set(form.action, { ...form, password });
   }
 
   const succeeded = readings.filter((r) => !r.error);
   return {
     passwordField: readings.some((r) => r.passwordField),
-    forms,
+    forms: [...forms.values()],
     downloadLinks: [...new Set(readings.flatMap((r) => r.downloadLinks))],
     ...(succeeded.length === 0 ? { error: readings[0].error } : {}),
   };

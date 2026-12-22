@@ -51,17 +51,26 @@ describe("detectorBars", () => {
     ]);
   });
 
-  it("orders by kind, then loudest first, and reads a missing score as zero", () => {
+  // "We have never seen this file" is not "we looked and it is fine".
+  it("does not count an answer without a score as clean", () => {
+    const bars = detectorBars([src("unseen", "ok"), src("listed", "ok", { malicious: true })]);
+    expect(bars.map((b) => [b.id, b.kind, b.score])).toEqual([
+      ["listed", "flagged", 0],
+      ["unseen", "no verdict", null],
+    ]);
+  });
+
+  it("orders by kind, then loudest first", () => {
     const bars = detectorBars([
       src("na", "skipped"),
-      src("quiet", "ok"),
+      src("silent", "ok"),
+      src("quiet", "ok", { score: 0 }),
       src("clean", "ok", { score: 20 }),
       src("fail", "error"),
       src("mild", "ok", { score: 50 }),
       src("loud", "ok", { score: 100 }),
     ]);
-    expect(bars.map((b) => b.id)).toEqual(["loud", "mild", "clean", "quiet", "fail", "na"]);
-    expect(bars.find((b) => b.id === "quiet")!.score).toBe(0);
+    expect(bars.map((b) => b.id)).toEqual(["loud", "mild", "clean", "quiet", "silent", "fail", "na"]);
   });
 });
 
@@ -70,8 +79,8 @@ describe("detectorCounts", () => {
     const bars = detectorBars([
       src("a", "skipped"),
       src("b", "ok", { score: 90 }),
-      src("c", "ok"),
-      src("d", "ok"),
+      src("c", "ok", { score: 0 }),
+      src("d", "ok", { score: 0 }),
     ]);
     expect(detectorCounts(bars)).toEqual([
       { kind: "flagged", count: 1 },

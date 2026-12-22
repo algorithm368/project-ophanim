@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { domainFcrdnsSource } from "./fcrdns";
-import { dohQuery, resolveA } from "../../dns/doh";
+import { DnsFailure, dohQuery, resolveA } from "../../dns/doh";
 
 // resolveA is mocked directly (not just dohQuery): it is defined in the same
 // module as dohQuery, and its internal call to dohQuery is not intercepted
@@ -32,7 +32,7 @@ describe("domainFcrdnsSource.check", () => {
 
   it("reports no PTR when the resolved IP has none", async () => {
     mockResolveA.mockResolvedValue(["93.184.216.34"]);
-    mockDohQuery.mockResolvedValue(null);
+    mockDohQuery.mockResolvedValue({ Status: 0 });
     const f = await domainFcrdnsSource.check("example.com", SIGNAL);
     expect(f.status).toBe("ok");
     expect(f.summary).toContain("has no PTR record");
@@ -68,6 +68,16 @@ describe("domainFcrdnsSource.check", () => {
 describe("domainFcrdnsSource — remaining paths", () => {
   const signal = new AbortController().signal;
   afterEach(() => mockResolveA.mockReset());
+
+  it("keeps the PTR when only the forward lookup fails", async () => {
+    mockResolveA.mockResolvedValue(["1.2.3.4"]);
+    mockDohQuery.mockImplementation(async (_resolver, _name, type) => {
+      if (type === "PTR") return answer(12, "host.example.");
+      throw new DnsFailure("SERVFAIL");
+    });
+    const f = await domainFcrdnsSource.check("a.example", SIGNAL);
+    expect(f.details).toMatchObject({ hostname: "host.example", forwardConfirmed: false });
+  });
 
   it("needs no key", () => expect(domainFcrdnsSource.isEnabled()).toBe(true));
 

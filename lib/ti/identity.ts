@@ -1,5 +1,6 @@
 import { cpeLabel } from "@/lib/cpe";
 import { parseDomain } from "@/lib/domain";
+import { MAX_CERTS } from "./deep";
 import { classifyIpLabel, ipEvidence } from "./indicator-class";
 import { formatBytes } from "./narrative";
 import { PORT_SERVICE, shodanHostInfo } from "./shodan";
@@ -537,7 +538,8 @@ function domainFields(r: DomainCheckResult): IdentityClaim[] {
     ]),
     ...group("Certificates", [
       f("certs", "Issued by", certs[0]?.issuer),
-      f("ct", "In CT logs", certs.length > 0 && String(certs.length), { data: true }),
+      // The list is cut at the cap, so a full one is a floor and not a count.
+      f("ct", "In CT logs", certs.length > 0 && `${certs.length}${certs.length >= MAX_CERTS ? "+" : ""}`, { data: true }),
       lined("caa", "Allowed by CAA", caaIssuers(ctx?.caa ?? [])),
     ]),
   ];

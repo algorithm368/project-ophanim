@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { answers, dohQuery, resolveA, UNFILTERED_RESOLVERS, type DohResponse } from "./doh";
+import {
+  answers,
+  dohQuery,
+  DnsFailure,
+  orNull,
+  resolveA,
+  UNFILTERED_RESOLVERS,
+  type DohResponse,
+} from "./doh";
 import { getJson } from "../http";
 
 vi.mock("../http", async (importOriginal) => {
@@ -18,20 +26,67 @@ describe("answers", () => {
     expect(answers(res)).toEqual(["1.2.3.4", "5.6.7.8"]);
   });
 
-  it("drops DNSSEC meta records (RRSIG, etc.) that ride along with do=1", () => {
-    const res: DohResponse = {
-      Answer: [
-        { name: "cloudflare.com", type: 1, data: "104.16.132.229" },
-        // RRSIG (type 46) — its data is a signature blob, not an IP
-        { name: "cloudflare.com", type: 46, data: "A ECDSAP256SHA256 2 300 ..." },
-      ],
-    };
-    expect(answers(res)).toEqual(["104.16.132.229"]);
-  });
-
   it("handles null / empty responses", () => {
     expect(answers(null)).toEqual([]);
     expect(answers({})).toEqual([]);
+  });
+});
+
+describe("dohQuery", () => {
+  const signal = new AbortController().signal;
+  const reply = (data: DohResponse | null, status = 200) =>
+    vi.mocked(getJson).mockResolvedValue({ ok: status < 400, status, data, text: "" });
+  const ask = (type: Parameters<typeof dohQuery>[2]) =>
+    dohQuery("https://r.test/dns-query", "www.example.com", type, signal);
+  afterEach(() => vi.mocked(getJson).mockReset());
+
+  // An aliased name answers every query with its CNAME first. Kept, the alias
+  // reads as a mail host, an IPv6 address or an IP.
+  it("keeps only records of the type it asked for", async () => {
+    const alias = { name: "www.example.com", type: 5, data: "example.com." };
+    reply({ Status: 0, Answer: [alias, { type: 15, data: "10 mx.example.com." }] });
+    expect(answers(await ask("MX"))).toEqual(["10 mx.example.com"]);
+    reply({ Status: 0, Answer: [alias] });
+    expect(answers(await ask("AAAA"))).toEqual([]);
+    expect(answers(await ask("CNAME"))).toEqual(["example.com"]);
+  });
+
+  it("drops the DNSSEC signature that rides along with do=1", async () => {
+    reply({
+      Status: 0,
+      Answer: [
+        { type: 1, data: "104.16.132.229" },
+        { type: 46, data: "A ECDSAP256SHA256 2 300 ..." },
+      ],
+    });
+    expect(answers(await ask("A"))).toEqual(["104.16.132.229"]);
+  });
+
+  it("returns NXDOMAIN as an answer", async () => {
+    reply({ Status: 3 });
+    expect(await ask("A")).toEqual({ Status: 3 });
+  });
+
+  it("throws when the resolver could not answer, instead of reading it as empty", async () => {
+    reply({ Status: 2 });
+    await expect(ask("A")).rejects.toThrow("DNS lookup failed (SERVFAIL)");
+    reply({ Status: 5 });
+    await expect(ask("A")).rejects.toThrow("DNS lookup failed (status 5)");
+    reply(null, 503);
+    await expect(ask("A")).rejects.toThrow("DNS lookup failed (HTTP 503)");
+    reply(null);
+    await expect(ask("A")).rejects.toBeInstanceOf(DnsFailure);
+  });
+});
+
+describe("orNull", () => {
+  it("passes an answer through and turns a DNS failure into null", async () => {
+    expect(await orNull(Promise.resolve(1))).toBe(1);
+    expect(await orNull(Promise.reject(new DnsFailure("SERVFAIL")))).toBeNull();
+  });
+
+  it("still throws a timeout", async () => {
+    await expect(orNull(Promise.reject(new DOMException("t", "TimeoutError")))).rejects.toThrow("t");
   });
 });
 
@@ -45,6 +100,7 @@ describe("resolveA", () => {
       ok: true,
       status: 200,
       data: {
+        Status: 0,
         Answer: [
           { name: "www.example.com", type: 5, data: "example.com." },
           { name: "example.com", type: 1, data: "93.184.216.34" },
@@ -61,7 +117,7 @@ describe("resolveA", () => {
     vi.mocked(getJson).mockResolvedValue({
       ok: true,
       status: 200,
-      data: { Answer: [{ name: "www.example.com", type: 5, data: "example.com." }] },
+      data: { Status: 0, Answer: [{ name: "www.example.com", type: 5, data: "example.com." }] },
     } as Awaited<ReturnType<typeof getJson>>);
 
     expect(await resolveA("www.example.com", new AbortController().signal)).toEqual([]);

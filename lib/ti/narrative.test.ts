@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   aggregateCategories,
   buildDomainNarrative,
   buildHashNarrative,
   buildNarrative,
   consensusBuckets,
+  formatDate,
   hashBehaviorSummary,
   hashCleanSummary,
   type ResultLike,
@@ -1186,6 +1187,16 @@ describe("buildHashNarrative — the remaining identity shapes", () => {
       mkHash({ context: { fileType: "exe" } }),
     ).join(" ");
     expect(text).not.toContain("First observed");
+  });
+
+  // A reader's locale turned 3 April into 4/3 or 03/04, and their time zone
+  // moved it a day.
+  it("writes dates the same for every reader", () => {
+    vi.stubEnv("TZ", "Asia/Bangkok");
+    expect(formatDate("2026-04-03T23:30:00Z")).toBe("2026-04-03");
+    expect(formatDate("2026-04-03 02:00:00")).toBe("2026-04-03");
+    expect(formatDate("2026-04-03")).toBe("2026-04-03");
+    vi.unstubAllEnvs();
   });
 
   // formatDate passes an unparseable value straight through rather than

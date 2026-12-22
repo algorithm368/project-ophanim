@@ -12,6 +12,10 @@ describe("hostFromUrl", () => {
     expect(hostFromUrl("http://1.2.3.4:8080/a.exe")).toBe("1.2.3.4");
   });
 
+  it("gives an IPv6 host without its brackets", () => {
+    expect(hostFromUrl("http://[2606:4700:4700::1111]/a")).toBe("2606:4700:4700::1111");
+  });
+
   it("returns undefined for a scheme-less or garbage string", () => {
     expect(hostFromUrl("evil.example.com/x")).toBeUndefined();
     expect(hostFromUrl("not a url")).toBeUndefined();
@@ -63,6 +67,15 @@ describe("parseUrl — canonicalization", () => {
   it("marks an IP-literal host", () => {
     expect(parseUrl("http://185.220.101.1/x")!.isIpHost).toBe(true);
     expect(parseUrl("http://evil.com/x")!.isIpHost).toBe(false);
+  });
+
+  // The brackets belong to the authority, not to the address: every reader of
+  // `host` hands it to something that wants a bare address.
+  it("reads an IPv6 host without its brackets, and keeps them in the URL", () => {
+    const p = parseUrl("http://[2606:4700:4700::1111]:8080/x")!;
+    expect(p.host).toBe("2606:4700:4700::1111");
+    expect(p.isIpHost).toBe(true);
+    expect(p.canonical).toBe("http://[2606:4700:4700::1111]:8080/x");
   });
 });
 

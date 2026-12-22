@@ -110,7 +110,7 @@ export const LABEL = "font-mono text-[9.5px] tracking-[0.13em] text-muted-foregr
  * it came off the cache.
  *
  * While the panel answers, the same two lines count down instead: how much
- * longer, and how many have answered. The finished values are typed into the
+ * longer, and how many are done. The finished values are typed into the
  * same slots when the last source lands, so the countdown is overwritten
  * rather than replaced.
  */
@@ -142,11 +142,11 @@ function Checked({ checkedAt, cached }: Readonly<{ checkedAt: string; cached?: b
     );
 }
 
-/** "16 of 27 answered", or a rule before the stream has named the panel. */
+/** "16 of 27 done", or a rule before the stream has named the panel. */
 function answeredLine(partial: PartialLookup | null): React.ReactNode {
     const total = partial?.counts.total ?? 0;
     if (total === 0) return <span className="pending-rule w-24" />;
-    return `${partial?.counts.settled ?? 0} of ${total} answered`;
+    return `${partial?.counts.settled ?? 0} of ${total} done`;
 }
 
 function Countdown({ partial }: Readonly<{ partial: PartialLookup | null }>) {
@@ -220,6 +220,7 @@ export function Section({
 const KIND_STYLE: Record<DetectorKind, string> = {
     flagged: "bg-foreground",
     clean: "bg-foreground/35",
+    "no verdict": "border border-foreground/35",
     failed: "bg-[repeating-linear-gradient(45deg,currentColor_0_1.5px,transparent_1.5px_3.5px)] opacity-40",
     "n/a": "border border-dashed border-foreground/35 opacity-40",
 };
@@ -245,7 +246,7 @@ function Skyline({ sources }: Readonly<{ sources: SourceResult[] }>) {
                     />
                 ))}
             </div>
-            <div className="mt-2 flex gap-x-3 font-mono text-[9.5px] text-muted-foreground">
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[9.5px] text-muted-foreground">
                 {detectorCounts(bars).map(({ kind, count }) => (
                     <span key={kind} className="inline-flex items-center gap-1">
                         <span className={cn("inline-block size-2", KIND_STYLE[kind])} />

@@ -4,7 +4,7 @@ import { RefreshCw, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { count } from "@/lib/text";
 import { relativeTime } from "@/lib/relative-time";
-import { buildScanNarrative } from "@/lib/ti/narrative";
+import { buildScanNarrative, formatDate } from "@/lib/ti/narrative";
 import { ENGINE_NAME } from "@/lib/ti/url/active/engines";
 import { asSingleScan, type MergedIndicator } from "@/lib/ti/url/active/merge";
 import { agreementLevel, type EngineBallot, engineBallots } from "@/lib/ti/url/active/engine-ballot";
@@ -17,8 +17,8 @@ import { voteMarkOf, voteMarksUsed } from "@/lib/ti/geo/votes";
 import { cn } from "@/lib/utils";
 import { Tile } from "@/components/CheckResults/frame";
 import { Vitals } from "@/components/CheckResults/identity";
-import { markFace } from "@/components/CheckResults/mark-face";
-import { CopyBox, markSize } from "@/components/CheckResults/panel";
+import { markFace, markSize } from "@/components/CheckResults/mark-face";
+import { CopyBox } from "@/components/CheckResults/panel";
 import { LABEL, Section, stamp } from "@/components/CheckResults/readout";
 import { VoteMark } from "@/components/CheckResults/voting";
 import { BleedCapture, RailCapture, railShots } from "./capture";
@@ -159,7 +159,7 @@ export function ScanHeroTile({
         </p>
         <p
           className={cn(markFace.className, "mt-2 leading-[0.82] tracking-[0.005em] uppercase")}
-          style={{ fontSize: markSize(label) }}
+          style={{ fontSize: markSize([{ value: label }]) }}
         >
           {label}
         </p>
@@ -293,7 +293,7 @@ export function ScanProvenanceTile({
         <span className={LABEL}>Scanned</span>
         <div
           suppressHydrationWarning
-          title={`Submitted ${new Date(batch.submittedAt).toLocaleString()}`}
+          title={`Submitted ${batch.submittedAt}`}
           className={cn(markFace.className, "mt-1 text-[44px] leading-[0.85] uppercase")}
         >
           {relativeTime(batch.submittedAt, now)}
@@ -328,7 +328,7 @@ export function ScanProvenanceTile({
             {[...previous].reverse().map((p) => (
               <HistoryLine
                 key={p.at}
-                at={new Date(p.at).toLocaleDateString()}
+                at={formatDate(p.at) ?? p.at}
                 said={p.malicious ? "flagged" : "not flagged"}
               />
             ))}

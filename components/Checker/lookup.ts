@@ -10,7 +10,14 @@
 import { parseIP, type ParsedIP } from "@/lib/ip";
 import { parseDomain } from "@/lib/domain";
 import { parseHash } from "@/lib/hash";
-import { detectIOC, extractIps, type IOCType, type LookupType } from "@/lib/ioc";
+import {
+  detectIOC,
+  extractIps,
+  refangIOC,
+  withoutPort,
+  type IOCType,
+  type LookupType,
+} from "@/lib/ioc";
 import { readNdjson } from "@/lib/ndjson";
 import { ENDPOINTS } from "@/lib/ti/endpoints";
 import { modeHref } from "@/lib/route-mode";
@@ -27,13 +34,20 @@ import {
 import { parseUrl } from "@/lib/url";
 import type { Mode } from "./types";
 
-/** No NDJSON line for this long means the stream stalled (server bounds each
- *  source at ~12s), so the inactivity watchdog aborts and we show what we have. */
-export const STREAM_INACTIVITY_MS = 20000;
+/** No NDJSON line for this long means the stream stalled, so the inactivity
+ *  watchdog aborts. Longer than the slowest source's own budget (Globalping,
+ *  25s): with only that one still out, silence is not a stall. */
+export const STREAM_INACTIVITY_MS = 30_000;
 
 /** abort() reason used when a history navigation cancels an in-flight lookup, so
  *  runCheck's catch can tell a deliberate Back/Forward from a real failure. */
 export const NAV_ABORT = "nav-abort";
+
+/** What was typed, as passive mode reads it: undefanged, and an address without
+ *  the port a connection log puts behind it. */
+export function readInput(raw: string): string {
+  return withoutPort(refangIOC(raw));
+}
 
 /** Validate input before hitting the network, returning a friendly error or null. */
 export function validateInput(value: string, mode: LookupType): string | null {
@@ -151,7 +165,7 @@ export function prepareCheck(value: string): Prepared {
     kind: "lookup",
     detected,
     canonical: canonicalFor(value, detected),
-    endpoint: ENDPOINTS[detected].path,
+    endpoint: ENDPOINTS[detected],
   };
 }
 
@@ -159,9 +173,9 @@ export function prepareCheck(value: string): Prepared {
  * An inactivity watchdog.
  *
  * `bump` restarts the clock, so the stall fires only when nothing has arrived
- * for `ms`. The server streams a source every few seconds and bounds each at
- * ~12s, so a long gap means the stream genuinely stopped rather than that a
- * slow source is still working.
+ * for `ms`. The server bounds every source, so a gap longer than the longest of
+ * those bounds means the stream genuinely stopped rather than that a slow source
+ * is still working.
  */
 export function inactivityWatchdog(ms: number, onStall: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;

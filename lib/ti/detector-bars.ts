@@ -1,4 +1,5 @@
 import { FLAG_THRESHOLD } from "./aggregate";
+import { isNoRecord } from "./partial";
 import type { SourceResult } from "./types";
 import { sourceWeight } from "./weight";
 
@@ -12,10 +13,11 @@ import { sourceWeight } from "./weight";
  * one is why the kinds are kept apart rather than folded into a score: a
  * source that failed and a source that cannot answer for this kind of
  * indicator are both missing a bar, for different reasons, and neither is a
- * zero.
+ * zero. "No verdict" is a third: the source answered, and had nothing to say
+ * for or against, most often because it has never seen the indicator.
  */
 
-export const DETECTOR_KINDS = ["flagged", "clean", "failed", "n/a"] as const;
+export const DETECTOR_KINDS = ["flagged", "clean", "no verdict", "failed", "n/a"] as const;
 export type DetectorKind = (typeof DETECTOR_KINDS)[number];
 
 export interface DetectorBar {
@@ -26,13 +28,13 @@ export interface DetectorBar {
   score: number | null;
 }
 
-/** Scoring sources only, flagged first, then clean, then the silent ones,
+/** Scoring sources only, flagged first, then clean, then those with no score,
  *  loudest first within each, so the row reads as a falling skyline. */
 export function detectorBars(sources: SourceResult[]): DetectorBar[] {
   return sources
     .filter((s) => sourceWeight(s.source) > 0)
     .map((s) => {
-      const kind = kindOf(s);
+      const kind = detectorKind(s);
       const answered = kind === "flagged" || kind === "clean";
       return { id: s.source.id, name: s.source.name, kind, score: answered ? (s.score ?? 0) : null };
     })
@@ -45,11 +47,14 @@ export function detectorCounts(bars: DetectorBar[]): { kind: DetectorKind; count
     .filter((c) => c.count > 0);
 }
 
-function kindOf(s: SourceResult): DetectorKind {
+/** Which kind of answer one source gave. The source table reads it too, so the
+ *  skyline and the table cannot disagree. */
+export function detectorKind(s: SourceResult): DetectorKind {
   if (s.status === "skipped") return "n/a";
   if (s.status !== "ok") return "failed";
   // The same test the stats' flagged count uses, so the two never disagree.
-  return s.malicious === true || (s.score ?? 0) >= FLAG_THRESHOLD ? "flagged" : "clean";
+  if (s.malicious === true || (s.score ?? 0) >= FLAG_THRESHOLD) return "flagged";
+  return isNoRecord(s) ? "no verdict" : "clean";
 }
 
 function rank(b: DetectorBar): number {

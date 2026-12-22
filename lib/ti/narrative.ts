@@ -250,11 +250,20 @@ export function formatBytes(bytes?: number): string | undefined {
   return `${value.toFixed(value >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
+/**
+ * A date as YYYY-MM-DD in UTC, the same for every reader. A locale format turns
+ * 3 April into 4/3 or 03/04, and the server and the browser need not agree on
+ * either the locale or the time zone.
+ *
+ * Feeds that write a time with no zone ("2026-04-03 02:00:00") mean UTC, which
+ * `Date.parse` alone would read as the reader's own zone.
+ */
 export function formatDate(value?: string): string | undefined {
   if (!value) return undefined;
-  const ms = Date.parse(value);
+  const zoneless = /^\d{4}-\d{2}-\d{2}[T ][\d:.]+$/.test(value);
+  const ms = Date.parse(zoneless ? `${value.replace(" ", "T")}Z` : value);
   if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleDateString();
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
 const VERDICT_PHRASE: Record<Verdict, string> = {
@@ -894,11 +903,25 @@ function scanCapability(merged: MergedScan): string[] {
   }
   if (cap.error) return sentences;
 
-  const crossDomain = cap.forms.filter((f) => f.crossDomain && f.host);
-  if (crossDomain.length > 0) {
-    const hosts = [...new Set(crossDomain.map((f) => f.host as string))];
+  const offSite = (withPassword: boolean) => [
+    ...new Set(
+      cap.forms
+        .filter((f) => f.crossDomain && f.host && f.password === withPassword)
+        .map((f) => f.host as string),
+    ),
+  ];
+  const credentials = offSite(true);
+  if (credentials.length > 0) {
     sentences.push(
-      `Its form posts to ${joinList(hosts)}, a different domain from the one shown.`,
+      `Its form posts to ${joinList(credentials)}, a different domain from the one shown.`,
+    );
+  }
+  // A newsletter signup or a search box, said apart so it does not read as
+  // where the password goes.
+  const others = offSite(false);
+  if (others.length > 0) {
+    sentences.push(
+      `It also has a form without a password field that posts to ${joinList(others)}, a different domain.`,
     );
   }
 
@@ -1022,11 +1045,9 @@ function scanVerdicts(merged: MergedScan): string[] {
       : "";
     sentences.push(`It was flagged${categories} by ${joinList(flaggedBy(merged, names))}.`);
   } else {
-    const subject =
-      names.length === 1 ? "the scanner that ran" : "scanner";
-    sentences.push(
-      `Neither ${subject} flagged it, which is an absence of evidence rather than a clean bill.`,
-    );
+    const nobody =
+      names.length === 1 ? "The scanner that ran did not flag it" : "Neither scanner flagged it";
+    sentences.push(`${nobody}, which is an absence of evidence rather than a clean bill.`);
   }
 
   for (const disagreement of merged.disagreements) {
